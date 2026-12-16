@@ -1,0 +1,82 @@
+import {order,idPattern,quickChange,readBackup} from './public/model.mjs';
+const keyHex='e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d';
+const prodKey=Uint8Array.from(keyHex.match(/../g),x=>parseInt(x,16));
+const enc=new TextEncoder();
+const numeric=/^[1-9]\d{0,15}$/;
+export async function tgUser(data,botId,pub=prodKey,now=Date.now()){
+ if(!numeric.test(botId??'')||!data||data.length>12288)return null;
+ try{
+  const fields=new URLSearchParams(data);
+  if(new Set(fields.keys()).size!==[...fields].length)return null;
+  const signature=fields.get('signature')??'';
+  const auth=fields.get('auth_date')??'';
+  if(!/^[A-Za-z0-9_-]{86}(==)?$/.test(signature)||!/^\d{10}$/.test(auth))return null;
+  const age=Math.floor(now/1000)-Number(auth);if(age< -60||age>43200)return null;
+  const body=[...fields].filter(([k])=>k!=='hash'&&k!=='signature').sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>k+'='+v).join('\n');
+  const bytes=Uint8Array.from(atob(signature.replace(/=+$/,'').replace(/-/g,'+').replace(/_/g,'/')+'=='),x=>x.charCodeAt(0));
+  const key=await crypto.subtle.importKey('raw',pub,'Ed25519',false,['verify']);
+  if(!await crypto.subtle.verify('Ed25519',key,bytes,enc.encode(botId+':WebAppData\n'+body)))return null;
+  const user=JSON.parse(fields.get('user')||'null');
+  return Number.isSafeInteger(user?.id)&&user.id>0?String(user.id):null;
+ } catch{return null;}
+}
+const json=(obj,status=200)=>Response.json(obj,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+export function createHandler(verify=tgUser){
+ return {async fetch(req,env){
+  const u=new URL(req.url);
+  if(!u.pathname.startsWith('/api/')){
+   const a=await env.ASSETS.fetch(req);const h=new Headers(a.headers);
+   h.set('X-Content-Type-Options','nosniff');h.set('Referrer-Policy','no-referrer');
+   h.set('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'");
+   return new Response(a.body,{status:a.status,headers:h});
+  }
+  const path=u.pathname.split('/');if(path[2]!=='orders'||path.length>4||(path.length===4&&!idPattern.test(path[3])))return json({error:'Не найдено.'},404);
+  const a=req.headers.get('Authorization')??'', owner=await verify(a.startsWith('tma ')?a.slice(4):'',env.TAKTO_BOT_ID);
+  if(!owner)return json({error:'Сессия Telegram недействительна. Закрой и заново открой кабинет кнопкой бота.'},401);
+  const allow=(env.TAKTO_ALLOWED_IDS??'').split(',').map(x=>x.trim()).filter(x=>numeric.test(x));
+  if(!allow.includes(owner))return json({error:'Нет доступа. Твой Telegram ID: '+owner+'. Добавь его в TAKTO_ALLOWED_IDS.'},403);
+  const id=path[3];
+  if(req.method==='GET'&&!id){
+   try{const rows=await env.DB.prepare('SELECT payload FROM orders WHERE owner = ? ORDER BY due, id').bind(owner).all();return json({orders:rows.results.map(x=>JSON.parse(x.payload))});}
+   catch{return json({error:'Не удалось открыть базу заказов. Проверь подключение и миграцию D1.'},503);}
+  }
+  if(req.method==='POST'&&!id){
+   if(req.headers.get('Origin')&&req.headers.get('Origin')!==u.origin)return json({error:'Запрос отклонён.'},403);
+   let v;try{const raw=await req.text();if(raw.length>4000000)return json({error:'Файл копии слишком большой.'},413);v=readBackup(JSON.parse(raw));}
+   catch(e){return json({error:e instanceof SyntaxError?'Неверный формат копии.':e.message},400);}
+   try{await env.DB.prepare("INSERT OR IGNORE INTO orders (owner,id,due,payload) SELECT ?,json_extract(value,'$.id'),json_extract(value,'$.due'),value FROM json_each(?)").bind(owner,JSON.stringify(v)).run();
+    const rows=await env.DB.prepare('SELECT payload FROM orders WHERE owner = ? ORDER BY due, id').bind(owner).all();return json({orders:rows.results.map(x=>JSON.parse(x.payload))});}
+   catch{return json({error:'Не удалось подтвердить импорт. Обнови список перед повтором.'},503);}
+  }
+  if(req.method==='PATCH'&&id){
+   if(req.headers.get('Origin')&&req.headers.get('Origin')!==u.origin)return json({error:'Запрос отклонён.'},403);
+   let patch;try{const raw=await req.text();if(raw.length>10000)return json({error:'Запрос слишком длинный.'},413);patch=JSON.parse(raw);}
+   catch{return json({error:'Некорректная операция.'},400);}
+   if(!patch||typeof patch.expected!=='string')return json({error:'Некорректная операция.'},400);
+   try{
+    const row=await env.DB.prepare('SELECT payload FROM orders WHERE owner=? AND id=?').bind(owner,id).first();
+    if(!row)return json({error:'Заказ не найден.'},404);
+    const previous=order(JSON.parse(row.payload));
+    if(JSON.stringify(previous)!==patch.expected)return json({error:'Заказ изменился. Обнови страницу.'},409);
+    let next;try{next=quickChange(previous,patch);}catch(e){return json({error:e.message},400);}
+    const saved=await env.DB.prepare('UPDATE orders SET payload=? WHERE owner=? AND id=? AND payload=? RETURNING payload').bind(JSON.stringify(next),owner,id,row.payload).first();
+    if(!saved)return json({error:'Заказ изменился. Обнови страницу.'},409);
+    return json({order:next});
+   } catch{return json({error:'Не удалось подтвердить изменение. Проверь заказ перед повтором.'},503);}
+  }
+  if(req.method==='PUT'&&id){
+   if(req.headers.get('Origin')&&req.headers.get('Origin')!==u.origin)return json({error:'Запрос отклонён.'},403);
+   let v;try{if(!req.headers.get('Content-Type')?.includes('application/json'))return json({error:'Неверный формат.'},415);const raw=await req.text();if(raw.length>10000)return json({error:'Заказ слишком длинный.'},413);v=order(JSON.parse(raw));if(v.id!==id)throw Error('Некорректный номер заказа.');}
+   catch(e){return json({error:e instanceof SyntaxError?'Некорректный заказ.':e.message},400);}
+   try{await env.DB.prepare('INSERT INTO orders (owner,id,due,payload) VALUES (?,?,?,?) ON CONFLICT(owner,id) DO UPDATE SET due=excluded.due,payload=excluded.payload').bind(owner,id,v.due,JSON.stringify(v)).run();return json({order:v});}
+   catch{return json({error:'Не удалось сохранить заказ в D1.'},503);}
+  }
+  if(req.method==='DELETE'&&id){
+   if(req.headers.get('Origin')&&req.headers.get('Origin')!==u.origin)return json({error:'Запрос отклонён.'},403);
+   try{await env.DB.prepare('DELETE FROM orders WHERE owner = ? AND id = ?').bind(owner,id).run();return json({ok:true});}
+   catch{return json({error:'Не удалось удалить заказ из D1.'},503);}
+  }
+  return json({error:'Операция недоступна.'},405);
+ }};
+}
+export default createHandler();

@@ -1,0 +1,70 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {tgUser,createHandler} from '../worker.mjs';
+import {dateOK,today,offset,order,summarize,csv,gridFor,readBackup,quickChange} from '../public/model.mjs';
+const id='12345678-1234-1234-1234-123456789abc';
+const v={id,title:'Фотобук A5',client:'Тест',ordered:'2026-12-16',due:'2026-12-19',amount:119000,paid:50000,status:'new',note:''};
+test('Tashkent midnight, valid dates, deadlines',()=>{
+ assert.equal(today(new Date('2026-12-16T19:05:00Z')),'2026-12-17');assert.equal(offset('2026-12-31',1),'2027-01-01');
+ assert.equal(dateOK('2026-02-29'),false);assert.throws(()=>order({...v,due:'2026-12-13'}));assert.throws(()=>order({...v,paid:120000}));
+});
+test('financial totals: month, paid, canceled excluded, issued can be unpaid',()=>{
+ assert.deepEqual(summarize([v,{...v,status:'canceled'},{...v,ordered:'2026-11-12'},{...v,status:'done',amount:10000,paid:0}],'2026-12'),{amount:129000,paid:50000,due:79000});
+ assert.ok(csv([{...v,title:'=2+2'}]).includes('"\'=2+2"'));
+});
+test('Telegram signature binds bot and user; duplicate, tampered and expired requests fail',async()=>{
+ const pair=await crypto.subtle.generateKey('Ed25519',true,['sign','verify']);
+ const pub=await crypto.subtle.exportKey('raw',pair.publicKey),bot='9237695628',auth=1797408000,now=auth*1000;
+ const user=JSON.stringify({id:123456789,first_name:'Тест'});
+ const params=new URLSearchParams({user,auth_date:String(auth),query_id:'xyz'});
+ const payload=new TextEncoder().encode(bot+':WebAppData\nauth_date='+auth+'\nquery_id=xyz\nuser='+user);
+ params.set('signature',Buffer.from(await crypto.subtle.sign('Ed25519',pair.privateKey,payload)).toString('base64url'));
+ params.set('hash','ignored');
+ assert.equal(await tgUser(params.toString(),bot,pub,now),'123456789');
+ assert.equal(await tgUser(params.toString(),'123456',pub,now),null);
+ assert.equal(await tgUser(params.toString(),bot,pub,now+43201000),null);
+ assert.equal(await tgUser(params.toString()+'&user=abc',bot,pub,now),null);
+ params.set('user','{"id":34}');assert.equal(await tgUser(params.toString(),bot,pub,now),null);
+});
+test('CRUD persists in SQLite; users isolated; invalid requests blocked',async()=>{
+ const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../migrations/0001_orders.sql',import.meta.url),'utf8'));
+ const DB={prepare(sql){const q=db.prepare(sql);return {bind(...p){return {all(){return {results:q.all(...p)}},run(){return q.run(...p)},first(){return q.get(...p)}}}}}};
+ const env={DB,TAKTO_ALLOWED_IDS:'101,202'}, a=createHandler(async s=>s||null);
+ const req=(path,method='GET',user='',body,origin)=>a.fetch(new Request('https://example.test/api/orders'+path,{method,headers:{Authorization:user?'tma '+user:'','Content-Type':'application/json',...(origin?{Origin:origin}:{})},body:body?JSON.stringify(body):undefined}),env);
+ assert.equal((await req('')).status,401);
+ assert.equal((await req('','GET','303')).status,403);
+ assert.equal((await req('/'+id,'PUT','101',v,'https://elsewhere.test')).status,403);
+ assert.equal((await req('/'+id,'PUT','101',{...v,paid:999999})).status,400);
+ assert.equal((await req('/'+id,'PUT','101',v)).status,200);
+ assert.deepEqual((await (await req('','GET','101')).json()).orders,[v]);
+ assert.deepEqual((await (await req('','GET','202')).json()).orders,[]);
+ const pay={type:'pay',received:20000,expected:JSON.stringify(order(v))};
+ assert.equal((await req('/'+id,'PATCH','202',pay)).status,404);
+ assert.equal((await req('/'+id,'PATCH','101',pay)).status,200);
+ assert.equal((await req('/'+id,'PATCH','101',pay)).status,409);
+ assert.equal((await (await req('','GET','101')).json()).orders[0].paid,70000);
+ const backup={app:'takto-orders',version:1,orders:[v]};
+ assert.equal((await req('','POST','101',backup)).status,200);
+ assert.equal((await (await req('','GET','101')).json()).orders[0].paid,70000);
+ assert.equal((await req('','POST','202',backup)).status,200);
+ assert.equal((await (await req('','GET','202')).json()).orders[0].paid,50000);
+ assert.equal((await req('/'+id,'PUT','101',{...v,status:'ready',paid:119000})).status,200);
+ assert.equal((await (await req('','GET','101')).json()).orders[0].status,'ready');
+ assert.equal((await req('/'+id,'DELETE','202')).status,200);
+ assert.equal((await (await req('','GET','101')).json()).orders.length,1);
+ assert.equal((await req('/'+id,'DELETE','101')).status,200);
+ assert.deepEqual((await (await req('','GET','101')).json()).orders,[]);
+ db.close();
+});
+
+test('Calendar starts Monday and keeps month edges; quick payments are cumulative',()=>{
+ assert.deepEqual(gridFor('2027-02').slice(0,2),['2027-02-01','2027-02-02']);
+ assert.equal(gridFor('2026-12')[0],null);
+ assert.equal(gridFor('2026-12').at(-1),'2026-12-31');
+ assert.equal(quickChange(v,{type:'advance'}).status,'progress');
+ assert.equal(quickChange(v,{type:'pay',received:69000}).paid,119000);
+ assert.throws(()=>quickChange(v,{type:'pay',received:69001}));
+ assert.throws(()=>readBackup({app:'takto-orders',version:1,orders:[v,v]}));
+});

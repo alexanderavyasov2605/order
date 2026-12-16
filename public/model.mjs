@@ -1,0 +1,43 @@
+export const statuses={new:'Принят',progress:'В работе',ready:'Готов',done:'Выдан',canceled:'Отменён'};
+export const idPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+export const active=o=>o.status!=='done'&&o.status!=='canceled';
+export const today=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+export function dateOK(s){if(typeof s!=='string'||!/^[2-9]\d{3}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s);return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s;}
+export function offset(s,n){let d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
+export function order(x){
+ if(!x||typeof x!=='object'||!idPattern.test(x.id??''))throw Error('Некорректный номер заказа.');
+ const clean=(k,n)=>{if(typeof x[k]!=='string'||x[k].length>n)throw Error('Проверь текстовые поля.');return x[k].trim();};
+ const title=clean('title',200),client=clean('client',100),note=clean('note',1000);
+ if(!title)throw Error('Напиши, что заказали.');
+ if(!dateOK(x.ordered)||!dateOK(x.due)||x.due<x.ordered)throw Error('Срок не может быть раньше даты заказа.');
+ if(![x.amount,x.paid].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=100000000000)||x.paid>x.amount)throw Error('Оплата не может превышать сумму заказа.');
+ if(!Object.hasOwn(statuses,x.status))throw Error('Выбери статус.');
+ return {id:x.id,title,client,note,ordered:x.ordered,due:x.due,amount:x.amount,paid:x.paid,status:x.status};
+}
+export function summarize(list,month){return list.reduce((s,o)=>{
+ if(o.status==='canceled'||(month&&!o.ordered.startsWith(month+'-')))return s;
+ return {amount:s.amount+o.amount,paid:s.paid+o.paid,due:s.due+o.amount-o.paid};
+},{amount:0,paid:0,due:0});}
+export const byDue=(a,b)=>a.due.localeCompare(b.due)||a.title.localeCompare(b.title,'ru');
+export function csv(list){const cell=v=>{let s=String(v??'');if(/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};return '\uFEFF'+[['Заказ','Клиент','Дата заказа','Срок','Сумма (UZS)','Оплачено (UZS)','Статус','Заметка'],...list.map(o=>[o.title,o.client,o.ordered,o.due,o.amount,o.paid,statuses[o.status],o.note])].map(r=>r.map(cell).join(';')).join('\r\n');}
+
+export const forward=Object.freeze({new:'progress',progress:'ready',ready:'done'});
+export function quickChange(o,p){
+ if(!p||typeof p!=='object')throw Error('Некорректная операция.');
+ if(p.type==='advance'&&forward[o.status])return order({...o,status:forward[o.status]});
+ if(p.type==='pay'&&o.status!=='canceled'&&Number.isSafeInteger(p.received)&&p.received>0&&p.received<=o.amount-o.paid)return order({...o,paid:o.paid+p.received});
+ throw Error('Заказ изменился или сумма больше остатка. Проверь карточку.');
+}
+export function gridFor(m){
+ const start=m+'-01';
+ if(!dateOK(start))throw Error('Некорректный месяц.');
+ const base=new Date(start+'T00:00:00Z');const lead=(base.getUTCDay()+6)%7;
+ const len=new Date(Date.UTC(base.getUTCFullYear(),base.getUTCMonth()+1,0)).getUTCDate();
+ return [...Array(lead).fill(null),...Array.from({length:len},(_,i)=>offset(start,i))];
+}
+export function readBackup(x){
+ if(x?.app!=='takto-orders'||x?.version!==1||!Array.isArray(x.orders)||x.orders.length>1000)throw Error('Нужна копия из ТАКТО. Заказы (до 1 000 записей на импорт).');
+ const a=x.orders.map(order);
+ if(new Set(a.map(o=>o.id)).size!==a.length)throw Error('В копии повторяются номера заказов.');
+ return a;
+}
