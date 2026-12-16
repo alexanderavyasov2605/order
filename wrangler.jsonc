@@ -7,12 +7,12 @@
     "binding": "ASSETS",
     "run_worker_first": true
   },
-  "vars": { "TAKTO_BOT_ID": "REPLACE_WITH_NUMERIC_BOT_ID" },
+  "vars": { "8990193405": "REPLACE_WITH_NUMERIC_BOT_ID" },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "takto-orders",
-      "database_id": "00000000-0000-4000-8000-000000000000",
+      "database_id": "83c3ccbd-8f65-4f76-b9e7-ad87fb3ad038",
       "migrations_dir": "./migrations"
     }
   ]
