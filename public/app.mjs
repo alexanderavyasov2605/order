@@ -1,6 +1,7 @@
+import {initTech} from './tech-ui.mjs?v=9';
 import {initPrintBatch} from './print-batch.mjs?v=8';
 import {allocatedEstimate,printCost,isSharedExpense} from './print-model.mjs?v=8';
-import {initRecipes} from './recipes.mjs?v=8';
+import {initRecipes} from './recipes.mjs?v=9';
 import {parseQuickOrder} from './quick-order.mjs?v=8';
 import {initCash} from './cash.mjs?v=8';
 import {withPayment,undatedPaid} from './cash-model.mjs?v=8';
@@ -230,6 +231,7 @@ $('#remove').onclick=async()=>{if(!editId||busy||!confirm('Удалить это
 };
 const stock=initStock({preview,tg,toast,money,addExpense,download,onUpdate:()=>{if(previousTab==='stock')recipes.load()}});
 const recipes=initRecipes({preview,tg,catalog:catalogPresets,getOrders:()=>records,readItems,replaceExpenses:rows=>{if($$('.expense-row').length&&!confirm('Заменить текущую смету расчётом по рецептурам?'))return false;$('#expense-rows').replaceChildren();rows.forEach(addExpense);updateEstimate();return true;},money,toast,reloadStock:()=>stock.load()});
+initTech({money,download,toast,openRecipe:card=>recipes.openTech(card)});
 const printBatch=initPrintBatch({preview,tg,getOrders:()=>records,money,toast,reloadOrders:async()=>{records=await list();render()},reloadStock:()=>{stock.load();recipes.load()},applyPreview:batch=>{const map=new Map(JSON.parse(localStorage.getItem(key)||'[]').map(o=>[o.id,o]));for(const p of batch.shares){const o=map.get(p.orderId);map.set(o.id,order({...o,printShares:[...(o.printShares??[]),{batchId:batch.id,materialId:batch.materialId,name:batch.name,unit:batch.unit,qty:p.qty,cost:p.cost,at:batch.at}]}));}localStorage.setItem(key,JSON.stringify([...map.values()]));}});
 const cash=initCash({preview,tg,getOrders:()=>records,money,orderNumber,onAllocate:o=>openPay(o,'allocate'),onOrder:id=>{const o=records.find(o=>o.id===id);if(o)open(o)},toast,download});
 $('#archive-one').onclick=async()=>{if(!editId||busy||!confirm('Убрать заказ в архив? Оплаты и затраты останутся в сохранённой записи.'))return;busyState(true);try{const r=await list('POST',{ids:[editId]},'archive');records=r.orders;d.close();render();toast('Заказ в архиве',true)}catch(e){$('#form-error').textContent=e.message}finally{busyState(false)}};
