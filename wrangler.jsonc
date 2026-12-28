@@ -1,5 +1,6 @@
 {
   "name": "takto-orders",
+  "keep_vars": true,
   "main": "worker.mjs",
   "compatibility_date": "2026-03-01",
   "assets": {
