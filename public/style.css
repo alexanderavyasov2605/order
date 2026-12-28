@@ -249,3 +249,57 @@ button:disabled{opacity:.5;cursor:not-allowed}
  #receipt-dialog[open],#label-dialog[open]{display:block;overflow-y:auto}
  .thermal-content{overflow:visible}
 }
+
+/* v16: stable modal frame throughout the order workflow. The form body, not
+   the modal itself, scrolls between the fixed controls. */
+@media screen{
+ .dock-dialog[open]{display:flex;flex-direction:column;overflow:hidden}
+ .dock-dialog[open]>form{display:flex;flex-direction:column;min-height:0;flex:1 1 auto;gap:0;overflow:hidden}
+ .dock-dialog>.section-head:first-child,.dock-dialog>form>.section-head:first-child{position:static;flex:0 0 auto;top:auto;margin:0;padding:0 0 12px}
+ .dock-content{flex:1 1 auto;min-height:0;min-width:0;overflow:auto;overflow-x:hidden;overscroll-behavior:contain;scroll-padding:12px 0;padding:12px 1px 12px;display:flex;flex-direction:column;gap:10px}
+ .dock-content>*{flex:none;min-width:0}
+ .dock-content>p:empty{display:none}
+ .dock-footer{flex:0 0 auto;min-width:0;border-top:1px solid var(--line);padding-top:10px;background:var(--card)}
+ .dock-footer .dock-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px;position:static;padding:0;margin:0;border:0}
+ .dock-footer .dock-actions button,.dock-content .actions button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.2;min-height:44px;padding:10px 8px;text-align:center}
+ .dock-footer [role="alert"]{margin:0 0 8px;font-size:.84rem;max-height:4em;overflow:auto;overflow-wrap:anywhere;color:var(--rust)}
+ .dock-footer [role="alert"]:empty{display:none}
+ .dock-content input,.dock-content select,.dock-content textarea{max-width:100%;min-width:0}
+ #editor .editor-section>.section-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+ #editor .editor-section>.section-head button{white-space:normal;min-height:44px;min-width:0;padding:8px 10px;font-size:.88rem}
+ #editor .item-top .danger,#editor .expense-top .danger{min-width:44px;min-height:44px}
+ #editor .quick-paste .actions{display:grid;grid-template-columns:1fr}
+ #editor .quick-paste #quick-paste-result{margin:8px 0 0;display:grid;gap:6px;font-size:.82rem;overflow-wrap:anywhere}
+ #editor .quick-paste #quick-paste-result:empty{display:none}
+ .parse-warnings{border-top:1px solid #c5d196;padding-top:7px}
+ .parse-warnings summary{font-weight:700;font-size:.82rem}
+ .parse-warnings div{margin:5px 0}
+ #editor .quick-paste #quick-to-items{width:100%;min-height:44px;margin:0}
+ #editor .item-full-name{font-size:.8rem;line-height:1.25;margin:0;padding:0 2px;overflow-wrap:anywhere}
+ #editor .dock-footer .dock-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #editor .dock-footer .dock-actions button{font-size:.92rem;min-height:48px}
+ #editor .editor-secondary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,90px),1fr));gap:6px}
+ #editor .editor-secondary:not(:has(button:not([hidden]))){display:none}
+ dialog:not(.dock-dialog) .actions button{min-width:0;white-space:normal;overflow-wrap:anywhere}
+}
+@media screen and (max-width:620px){
+ .dock-dialog[open]{padding:14px 14px calc(10px + var(--tg-bottom-reserve))}
+ .dock-content{padding:12px 1px;gap:10px;-webkit-overflow-scrolling:touch}
+ .dock-footer .dock-actions button{min-height:48px}
+ #editor .quick-chips button{min-height:44px}
+ #editor .pair input[type=date],#cash-dialog .pair input[type=date]{width:100%;min-width:0}
+ #editor .item-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media screen and (max-width:350px){
+ #editor .editor-section>.section-head{grid-template-columns:1fr}
+ #editor .editor-section>.section-head button{width:100%}
+}
+@media screen and (max-height:460px){
+ .dock-dialog[open],.dock-dialog[open]>form{display:block;overflow:auto}
+ .dock-content{overflow:visible}
+}
+@media screen and (max-width:620px){
+ :root[data-compact-keyboard="true"] .dock-dialog[open]{display:block;overflow:auto}
+ :root[data-compact-keyboard="true"] .dock-dialog[open]>form{display:block;overflow:visible}
+ :root[data-compact-keyboard="true"] .dock-content{overflow:visible}
+}

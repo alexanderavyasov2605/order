@@ -124,12 +124,12 @@ function addItem(r={name:'',qty:1,unitPrice:''}){
  remove.type='button';remove.setAttribute('aria-label','Удалить позицию');remove.onclick=()=>{row.remove();if(!root.childElementCount)addItem();updateItems()};
  top.append(itemInput('Товар','text',r.name,'item-name',{required:'required',maxlength:'200',list:'item-suggestions',placeholder:'Kinder, блокнот…'}),remove);
  fields.append(itemInput('Количество','number',r.qty,'item-qty',{required:'required',min:'1',max:'1000000',step:'1',inputmode:'numeric'}),itemInput('Цена за шт., сум','number',r.unitPrice,'item-price',{required:'required',min:'0',max:'100000000000',step:'1',inputmode:'numeric'}));
- row.append(top,fields,total);root.append(row);updateItems();
+ const full=E('p',r.name||'','item-full-name muted');full.hidden=(r.name||'').length<42;row.append(top,full,fields,total);root.append(row);updateItems();
 }
 function updateItems(){
  const rows=$$('.item-row');let total=0,complete=rows.length>0;
  rows.forEach(r=>{const n=r.querySelector('.item-name').value.trim(),q=r.querySelector('.item-qty').value,p=r.querySelector('.item-price').value,qty=Number(q),price=Number(p);const ok=q!==''&&p!==''&&Number.isSafeInteger(qty)&&qty>0&&Number.isSafeInteger(price)&&price>=0;
-  complete=complete&&ok&&!!n;if(ok){const sum=qty*price;total+=sum;r.querySelector('.item-total').textContent=money(sum)}else r.querySelector('.item-total').textContent='—';
+  const full=r.querySelector('.item-full-name');if(full){full.textContent=n;full.hidden=n.length<42;}complete=complete&&ok&&!!n;if(ok){const sum=qty*price;total+=sum;r.querySelector('.item-total').textContent=money(sum)}else r.querySelector('.item-total').textContent='—';
  });
  form.elements.amount.value=total;form.elements.title.value=orderTitle(readItems().filter(r=>r.name.trim()));$('#item-sum').textContent=money(total);updateEstimate();markQuickChoices();
 }
@@ -167,8 +167,10 @@ $('#quick-parse').onclick=()=>{
  else if(!p.due)form.elements.due.value='';
  if(p.items.length){$('#item-rows').replaceChildren();for(const r of p.items)addItem({...r,unitPrice:r.unitPrice??''});}
  form.elements.note.value=p.note;updateItems();
- result.replaceChildren(E('strong','Черновик заполнен, проверь перед сохранением.'),...p.warnings.map(w=>E('div','• '+w)));
- if(p.paid!==null&&p.paid>0){const b=action('Подтвердить оплату '+money(p.paid),()=>{form.elements.paid.value=p.paid;form.elements.paymentDate.value='';updateEstimate();markQuickChoices();b.disabled=true;result.append(E('div','Укажи фактическую дату платежа или оставь без даты.'))});result.append(b)}
+ result.replaceChildren(E('strong',p.items.length?'Позиций в черновике: '+p.items.length+'. Проверь перед сохранением.':'Позиции не распознаны. Заполни вручную.'));
+ if(p.warnings.length){const warnings=E('details',null,'parse-warnings');warnings.append(E('summary','Что уточнить · '+p.warnings.length),...p.warnings.map(w=>E('div','• '+w)));result.append(warnings);}
+ const jump=E('button','К позициям заказа','light');jump.id='quick-to-items';jump.type='button';jump.onclick=()=>{if(!$('#quick-paste-result button[data-payment-confirm]:not([disabled])'))$('#quick-paste').open=false;$('#preset-panel').open=false;const section=$('#add-item').closest('.editor-section'),scroll=d.querySelector('.dock-content');scroll.scrollTop+=section.getBoundingClientRect().top-scroll.getBoundingClientRect().top-10;};result.append(jump);
+ if(p.paid!==null&&p.paid>0){const b=action('Подтвердить оплату '+money(p.paid),()=>{form.elements.paid.value=p.paid;form.elements.paymentDate.value='';updateEstimate();markQuickChoices();b.disabled=true;result.append(E('div','Укажи фактическую дату платежа или оставь без даты.'))});b.dataset.paymentConfirm='true';result.append(b)}
  if(p.quotedTotal!==null)result.append(E('div','Итог из текста: '+money(p.quotedTotal)));haptic();
 };
 function addExpense(r={name:'',qty:1,unit:'шт',unitPrice:''}){
@@ -225,7 +227,7 @@ function open(o,due=clock,copy=false){
  for(const k of Object.keys(v)){if(form.elements.namedItem(k))form.elements[k].value=v[k];}
  const shareBox=$('#print-order-shares');shareBox.replaceChildren();shareBox.hidden=!editId||!o?.printShares?.length;if(!shareBox.hidden){shareBox.append(E('strong','Фактическая печать · '+money(printCost(o))),...o.printShares.map(p=>E('small',p.name+' · '+p.qty+' '+p.unit+' · '+money(p.cost))));}$('#expense-rows').replaceChildren();$('#item-rows').replaceChildren();for(const r of v.expenses??[])addExpense(r);if(o){for(const r of itemsOf(o))addItem(r)}else addItem();updateItems();
  $('#preset-panel').open=!editId;$('#preset-search').value='';renderPresets();markQuickChoices();
- stock.load();$('#order-number').textContent=orderNumber(draftId);$('#editor-title').textContent=editId?'Редактировать заказ':'Новый заказ';$('#remove').hidden=!editId||!!(o?.paymentEvents?.length||o?.printShares?.length);$('#archive-one').hidden=!editId;$('#duplicate').hidden=!editId;$('#form-error').textContent='';d.showModal();
+ stock.load();$('#order-number').textContent=orderNumber(draftId);$('#editor-title').textContent=editId?'Редактировать заказ':'Новый заказ';$('#remove').hidden=!editId||!!(o?.paymentEvents?.length||o?.printShares?.length);$('#archive-one').hidden=!editId;$('#duplicate').hidden=!editId;$('#form-error').textContent='';d.showModal();d.querySelector('.dock-content').scrollTop=0;
 }
 function busyState(v){busy=v;for(const el of ['#save','#save-receipt','#close','#remove','#archive-one','#duplicate','#add-expense','#add-item'])$(el).disabled=v;}
 d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
@@ -325,7 +327,7 @@ function updateInsets(event){
  const active=document.activeElement,editing=active&&(active.tagName==='TEXTAREA'||active.tagName==='INPUT'&&!['checkbox','radio','button','submit','date'].includes(active.type)||active.isContentEditable);
  const visible=window.visualViewport?.height||window.innerHeight;
  const h=Math.max(160,Math.round(editing?Math.min(full,visible,window.innerHeight):full));
- root.style.setProperty('--visible-height',h+'px');
+ root.dataset.compactKeyboard=String(!!editing&&h<480);root.style.setProperty('--visible-height',h+'px');
  root.style.setProperty('--visible-bottom',Math.max(0,Math.round(window.innerHeight-h-(editing?(window.visualViewport?.offsetTop||0):0)))+'px');
 }
 updateInsets();window.addEventListener('resize',updateInsets);window.visualViewport?.addEventListener('resize',updateInsets);
@@ -333,14 +335,15 @@ document.addEventListener('focusin',updateInsets);document.addEventListener('foc
 for(const event of ['safeAreaChanged','contentSafeAreaChanged','viewportChanged','fullscreenChanged'])try{tg?.onEvent?.(event,updateInsets)}catch{}
 /* Keep background and modal scroll independent, including when native focus changes. */
 let modalPage=null,modalScroll=0,modalActive=false;
-const dialogObserver=new MutationObserver(()=>{
+const dialogObserver=new MutationObserver(changes=>{
+ for(const change of changes){if(change.target.open){const scroller=change.target.querySelector('.dock-content');if(scroller)scroller.scrollTop=0;}}
  const open=$$('dialog[open]');
  if(open.length&&!modalActive){modalActive=true;modalPage=previousTab;modalScroll=modalPage&&mobileLayout()?document.getElementById(modalPage).scrollTop:window.scrollY;document.documentElement.classList.add('modal-open');}
  if(!open.length&&modalActive){modalActive=false;document.documentElement.classList.remove('modal-open');if(modalPage===previousTab&&modalPage){if(mobileLayout())document.getElementById(modalPage).scrollTop=modalScroll;else window.scrollTo(0,modalScroll);}}
 });
 for(const modal of $$('dialog'))dialogObserver.observe(modal,{attributes:true,attributeFilter:['open']});
 function updateConnectionLabel(){if(!preview&&tg?.initData){const m=connectionMode(tg);$('#mode-label').textContent=m==='xhr'?'Связь · резерв':m==='compatible'?'Связь · ПК':'Облако';}}
-$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value=connectionMode(tg);$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · версия кабинета 14';$('#connection-status').textContent='';$('#connection-details').hidden=true;connectionDialog.showModal()};
+$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value=connectionMode(tg);$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · версия кабинета 16';$('#connection-status').textContent='';$('#connection-details').hidden=true;connectionDialog.showModal()};
 $('#connection-close').onclick=()=>connectionDialog.close();
 $('#connection-mode').onchange=()=>{configureTransport($('#connection-mode').value);updateConnectionLabel();$('#connection-status').textContent='Проверь связь перед следующим изменением.'};
 $('#connection-test').onclick=async()=>{
