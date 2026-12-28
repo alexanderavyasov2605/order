@@ -1,0 +1,14 @@
+.ref-intro{margin:12px 0}.ref-intro>strong{color:var(--ink)}.ref-filter select{width:100%}.ref-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ref-card{margin:0;min-width:0;padding:12px}.ref-card h2{font-size:1rem;margin:10px 0 8px;overflow-wrap:anywhere}.ref-image-btn{display:block;border:0;padding:0;background:#ede1cd;border-radius:12px;overflow:hidden;width:100%;min-height:110px;cursor:zoom-in}.ref-image-btn img{display:block;width:100%;aspect-ratio:1;object-fit:contain}.ref-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}.ref-actions button{white-space:normal;min-width:0;flex-grow:1}.ref-status{overflow-wrap:anywhere;min-height:1em}.ref-preview img{display:block;width:100%;max-height:55vh;object-fit:contain;margin-top:10px;border-radius:12px}.ref-preview h2{font-size:1.15rem}.ref-preview{max-width:500px}.ref-preview .ref-actions button{flex:1 1 auto}@media(max-width:420px){.ref-grid{grid-template-columns:minmax(0,1fr)}.ref-card{padding:12px}.ref-image-btn img{aspect-ratio:4/3}}
+
+.home-reference{display:flex;align-items:center;justify-content:space-between;width:100%;margin:12px 0;white-space:normal;text-align:left;min-height:48px}
+.ref-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:7px}
+.ref-actions button{width:100%;min-width:0;min-height:44px;line-height:1.2;overflow-wrap:anywhere;white-space:normal}
+.ref-actions button:first-child{grid-column:1/-1}
+.ref-preview[open]{display:flex;flex-direction:column;overflow:hidden}
+.ref-preview>.section-head:first-child{position:static;flex:none;margin:0;padding:0 0 12px}
+.ref-preview>div:nth-child(2){display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto}
+.ref-preview>div:nth-child(2)>img{flex:1 1 auto;min-height:100px;max-height:50vh;object-fit:contain;margin:12px 0 0}
+.ref-preview .ref-actions,.ref-preview .ref-status{flex:none}
+.ref-status:empty{display:none}
+
+@media(max-width:620px){.ref-intro{padding:10px 12px;margin:8px 0}.ref-intro p{margin:3px 0 0}.ref-image-btn img{height:180px;aspect-ratio:auto}.ref-card h2{margin:8px 0 4px}.ref-actions{margin-top:6px}}

@@ -1,3 +1,4 @@
+import {initReferences} from './references.mjs?v=1';
 import {requestApi,connectionMode,configureTransport,transportLabel,diagnoseTransport} from './transport.mjs?v=12';
 import {initConveyor} from './conveyor.mjs?v=10';
 import {stageLabel} from './conveyor-model.mjs?v=10';
@@ -245,6 +246,8 @@ $('#remove').onclick=async()=>{if(!editId||busy||!confirm('Удалить это
 const stock=initStock({preview,tg,toast,money,addExpense,download,onUpdate:()=>{if(previousTab==='stock'){recipes.load();procurement.load()}}});
 const recipes=initRecipes({preview,tg,catalog:catalogPresets,getOrders:()=>records,readItems,replaceExpenses:rows=>{if($$('.expense-row').length&&!confirm('Заменить текущую смету расчётом по рецептурам?'))return false;$('#expense-rows').replaceChildren();rows.forEach(addExpense);updateEstimate();return true;},money,toast,reloadStock:()=>{stock.load();procurement.load()},onUpdate:()=>{if(previousTab==='stock')procurement.load()}});
 initTech({money,download,toast,openRecipe:card=>recipes.openTech(card)});
+initReferences({root:$('#references'),toast});
+$('#home-refs').onclick=()=>{haptic();navigateTab('references')};
 const report=initReport({preview,tg,getOrders:()=>records,toast});
 const conveyor=initConveyor({getOrders:()=>records,onMove:async(o,target)=>{const saved=await quick(o,{type:'stage',stage:target});if(saved.status==='ready'&&o.status!=='ready')recipes.production(saved);return saved;},openOrder:o=>open(o),orderNumber,today,toast});
 const procurement=initProcurement({preview,tg,getOrders:()=>records,money,toast});
@@ -255,12 +258,12 @@ $('#archive-one').onclick=async()=>{if(!editId||busy||!confirm('Убрать з�
 let previousTab=null;const tabScroll=new Map();
 const mobileLayout=()=>window.matchMedia('(max-width:620px)').matches;
 function tab(which){
- if(!['home','orders','calendar','stock','money','conveyor','insights'].includes(which))which='home';
+ if(!['home','orders','calendar','stock','money','conveyor','insights','references'].includes(which))which='home';
  const changed=previousTab!==which;
  if(changed&&previousTab){const prior=document.getElementById(previousTab);tabScroll.set(previousTab,mobileLayout()?prior.scrollTop:window.scrollY);}
  if(which==='money'){loadArchives();cash.load();}if(which==='stock'){stock.load();recipes.load();printBatch.load();procurement.load();}if(which==='conveyor')conveyor.render();if(which==='insights')insights.render();
  $$('[data-tab]').forEach(b=>b.dataset.tab===which?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
- if(['calendar','insights'].includes(which))$('#nav-more').setAttribute('aria-current','page');else $('#nav-more').removeAttribute('aria-current');
+ if(['calendar','insights','references'].includes(which))$('#nav-more').setAttribute('aria-current','page');else $('#nav-more').removeAttribute('aria-current');
  $$('.page').forEach(p=>p.hidden=p.id!==which);
  if(changed){previousTab=which;const y=tabScroll.get(which)||0;if(mobileLayout())document.getElementById(which).scrollTop=y;else window.scrollTo(0,y);}
 }
@@ -343,7 +346,7 @@ const dialogObserver=new MutationObserver(changes=>{
 });
 for(const modal of $$('dialog'))dialogObserver.observe(modal,{attributes:true,attributeFilter:['open']});
 function updateConnectionLabel(){if(!preview&&tg?.initData){const m=connectionMode(tg);$('#mode-label').textContent=m==='xhr'?'Связь · резерв':m==='compatible'?'Связь · ПК':'Облако';}}
-$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value=connectionMode(tg);$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · версия кабинета 17';$('#connection-status').textContent='';$('#connection-details').hidden=true;connectionDialog.showModal()};
+$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value=connectionMode(tg);$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · версия кабинета 18';$('#connection-status').textContent='';$('#connection-details').hidden=true;connectionDialog.showModal()};
 $('#connection-close').onclick=()=>connectionDialog.close();
 $('#connection-mode').onchange=()=>{configureTransport($('#connection-mode').value);updateConnectionLabel();$('#connection-status').textContent='Проверь связь перед следующим изменением.'};
 $('#connection-test').onclick=async()=>{
