@@ -30,10 +30,11 @@
 #receipt-print-area{display:none}
 @media(max-width:380px){.editor-section{padding:10px 0}.expense-row{padding:8px}.expense-row .expense-fields{gap:5px}.expense-row label{font-size:.78rem}.estimate-card strong{font-size:.92rem}.editor-actions button{white-space:normal}}
 @media print{
- html,body{margin:0!important;padding:0!important;min-width:0!important;background:white!important}
+ html,body{margin:0!important;padding:0!important;min-width:0!important;background:white!important;overflow:visible!important;height:auto!important;min-height:0!important;max-height:none!important;position:static!important;display:block!important}
  body.print-receipt>*:not(#receipt-print-area){display:none!important}
- body.print-receipt #receipt-print-area{display:block!important;margin:0 auto;padding:0}
- body.print-receipt #receipt-print-area img{display:block;margin:0 auto;height:auto;max-width:none}
+ body.print-receipt #receipt-print-area{display:block!important;position:static!important;margin:0 auto!important;padding-inline:0!important;padding-bottom:0!important;min-height:0!important;max-height:none!important;break-inside:avoid;overflow:visible!important}
+ body.print-receipt #receipt-print-area img{display:block!important;position:static!important;margin:0 auto!important;max-width:none!important;max-height:none!important;break-inside:avoid}
+ body.print-receipt dialog::backdrop{display:none!important}
 }
 
 /* Pricing rows, independent of the internal material estimate. */

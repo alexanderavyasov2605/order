@@ -1,3 +1,4 @@
+import {receiptPaper,paperCaption,printThermal,downloadThermalPdf} from './thermal-print.mjs?v=22';
 import {createLocalPaymentSettings,paymentCaption,receiptClipboardFormats,receiptSharePayload} from './payment-copy.mjs?v=19';
 import {initReferences} from './references.mjs?v=1';
 import {requestApi,connectionMode,configureTransport,transportLabel,diagnoseTransport} from './transport.mjs?v=12';
@@ -17,7 +18,7 @@ import {initStock} from './stock.mjs?v=12';
 import {catalogPresets,presetChoices,presetTarget} from './presets.mjs?v=6';
 import {statuses,today,offset,active,byDue,order,summarize,csv,forward,quickChange,gridFor,readBackup,orderNumber,legacyOrderNumber,orderCode,orderItems,itemTotal,itemsAmount,orderTitle,itemsOf,expenseRows,lineCost,estimateCost,estimateProfit,estimateSummary,isArchived,archiveBatch,archiveIds,groupArchives} from './model.mjs?v=10';
 import {drawReceipt} from './receipt.mjs?v=5';
-import {initLabel} from './label.mjs?v=15';
+import {initLabel} from './label.mjs?v=22';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], E=(tag,t,cls)=>{let e=document.createElement(tag);if(t!==null)e.textContent=t;if(cls)e.className=cls;return e;};
 const preview=document.body.dataset.mode==='preview', key='takto-orders-preview-v1';
 const tg=window.Telegram?.WebApp;const d=$('#editor'), form=$('#form');let records=[],editId=null,clock=today(),timer,busy=false,quickBusy=false,calMonth=clock.slice(0,7),calDay=clock,payId=null;
@@ -215,7 +216,7 @@ function renderReceipt(){
  const generation=++receiptGeneration;receiptBlob=null;
  receiptResult=drawReceipt(receiptOrder,$('#receipt-width').value);
  const canvas=receiptResult.canvas;$('#receipt-preview').replaceChildren(canvas);
- $('#receipt-hint').textContent='PNG '+canvas.width+' px · ширина печати '+receiptResult.printMm+' мм. В приложении принтера выбери рулон '+receiptResult.paperMm+' мм.';
+ $('#receipt-hint').textContent='Размер страницы: '+paperCaption(receiptPaper(receiptResult))+' · печать '+receiptResult.printMm+' мм. В драйвере выбери этот формат, 100%, без полей и колонтитулов.';
  $('#receipt-copy').disabled=true;$('#receipt-download').disabled=true;$('#receipt-share').hidden=true;$('#receipt-error').textContent='';
  canvas.toBlob(blob=>{if(generation!==receiptGeneration)return;receiptBlob=blob;$('#receipt-copy').disabled=!blob;$('#receipt-download').disabled=!blob;updatePaymentReceipt();},'image/png');
 }
@@ -233,12 +234,13 @@ $('#receipt-copy').onclick=async()=>{
  finally{b.disabled=!receiptBlob;}
 };
 $('#receipt-share').onclick=async()=>{if(!receiptBlob)return;try{await navigator.share(receiptShareData())}catch(e){if(e.name!=='AbortError')$('#receipt-error').textContent='Не получилось поделиться. Используй PNG.'}};
-$('#receipt-print').onclick=()=>{
- if(!receiptResult)return;const {canvas,printMm,paperMm,heightMm}=receiptResult;
- $('#receipt-print-img').src=canvas.toDataURL('image/png');$('#receipt-print-img').style.width=printMm+'mm';$('#receipt-print-img').style.height='auto';
- $('#receipt-page-style').textContent='@page { size: '+paperMm+'mm '+Math.ceil(heightMm+4)+'mm; margin: 0; }';
- document.body.classList.add('print-receipt');try{window.print()}catch{$('#receipt-error').textContent='Печать недоступна. Скачай PNG и открой в приложении принтера.';document.body.classList.remove('print-receipt')}
+$('#receipt-print').onclick=async()=>{
+ if(!receiptResult)return;const b=$('#receipt-print');b.disabled=true;
+ try{await printThermal(receiptResult.canvas,receiptPaper(receiptResult));}
+ catch{$('#receipt-error').textContent='Печать недоступна. Скачай PDF точного размера.';}
+ finally{b.disabled=false;}
 };
+$('#receipt-pdf').onclick=()=>{if(!receiptResult)return;try{const p=receiptPaper(receiptResult);downloadThermalPdf(receiptResult.canvas,p,'TAKTO-'+orderCode(receiptOrder.id)+'-'+p.width+'x'+p.height+'mm.pdf');$('#receipt-error').textContent='PDF точного размера готов. При печати выбери 100% и нужный формат бумаги.';}catch{$('#receipt-error').textContent='Не получилось создать PDF. Используй PNG.';}};
 window.addEventListener('afterprint',()=>document.body.classList.remove('print-receipt'));
 function open(o,due=clock,copy=false){
  form.reset();$('#recipe-estimate-msg').textContent='';$('#quick-paste').hidden=!!o;$('#quick-paste').open=false;$('#quick-paste-text').value='';$('#quick-paste-result').replaceChildren();form.elements.paymentDate.value=form.elements.paymentDate.max=today();editId=copy?null:o?.id??null;draftId=editId??crypto.randomUUID();editExpected=editId?JSON.stringify(order(o)):null;

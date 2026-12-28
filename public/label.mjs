@@ -1,3 +1,4 @@
+import {labelPaper,printThermal,downloadThermalPdf} from './thermal-print.mjs?v=22';
 import {orderNumber,orderCode} from './model.mjs?v=10';
 import {antonWidth,drawAntonNumber} from './label-number.mjs?v=14';
 export const labelSizes=Object.freeze({'30x20':[30,20],'40x30':[40,30],'50x30':[50,30],'58x40':[58,40],'70x40':[70,40]});
@@ -65,7 +66,7 @@ export function initLabel({toast}){
  const $=s=>document.querySelector(s),d=$('#label-dialog'),size=$('#label-size'),msg=$('#label-message');
  let current=null,result=null,blob=null,generation=0;
  const filename=()=>result?'TAKTO-'+orderCode(current.id)+'-'+result.spec.width+'x'+result.spec.height+'mm.png':'TAKTO-label.png';
- const controls=(enabled)=>{for(const id of ['#label-copy','#label-download','#label-print'])$(id).disabled=!enabled;$('#label-share').hidden=true;if(enabled&&blob)try{$('#label-share').hidden=!navigator.canShare?.({files:[new File([blob],filename(),{type:'image/png'})]})}catch{}};
+ const controls=(enabled)=>{for(const id of ['#label-copy','#label-download','#label-print','#label-pdf'])$(id).disabled=!enabled;$('#label-share').hidden=true;if(enabled&&blob)try{$('#label-share').hidden=!navigator.canShare?.({files:[new File([blob],filename(),{type:'image/png'})]})}catch{}};
  function render(){
   const ticket=++generation;blob=null;result=null;controls(false);msg.textContent='';$('#label-custom').hidden=size.value!=='custom';
   try{
@@ -82,6 +83,7 @@ export function initLabel({toast}){
  $('#label-download').onclick=()=>{if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename();document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)};
  $('#label-copy').onclick=async()=>{if(!blob)return;try{if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined')throw Error();await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);msg.textContent='✓ Этикетка скопирована.';toast('Этикетка скопирована',true)}catch{msg.textContent='Копирование изображения недоступно. Скачай PNG или нажми «Поделиться».'}};
  $('#label-share').onclick=async()=>{if(!blob)return;try{await navigator.share({files:[new File([blob],filename(),{type:'image/png'})]})}catch(e){if(e.name!=='AbortError')msg.textContent='Не удалось поделиться. Скачай PNG.'}};
- $('#label-print').onclick=()=>{if(!result)return;const {canvas,spec}=result,img=$('#receipt-print-img');img.src=canvas.toDataURL('image/png');img.style.width=spec.width+'mm';img.style.height=spec.height+'mm';$('#receipt-page-style').textContent='@page { size: '+spec.width+'mm '+spec.height+'mm; margin: 0; }';document.body.classList.add('print-receipt');try{window.print()}catch{document.body.classList.remove('print-receipt');msg.textContent='Печать недоступна. Скачай PNG и открой приложение принтера.'}};
+ $('#label-print').onclick=async()=>{if(!result)return;const b=$('#label-print');b.disabled=true;try{await printThermal(result.canvas,labelPaper(result.spec))}catch{msg.textContent='Печать недоступна. Скачай PDF точного размера.'}finally{b.disabled=!result}};
+ $('#label-pdf').onclick=()=>{if(!result)return;try{downloadThermalPdf(result.canvas,labelPaper(result.spec),filename().replace(/\.png$/,'.pdf'));msg.textContent='PDF точного размера готов. Печатай 100% на таком же формате.'}catch{msg.textContent='Не удалось создать PDF. Используй PNG.'}};
  return {open};
 }
