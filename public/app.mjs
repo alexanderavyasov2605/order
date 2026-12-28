@@ -15,7 +15,7 @@ import {initStock} from './stock.mjs?v=12';
 import {catalogPresets,presetChoices,presetTarget} from './presets.mjs?v=6';
 import {statuses,today,offset,active,byDue,order,summarize,csv,forward,quickChange,gridFor,readBackup,orderNumber,legacyOrderNumber,orderCode,orderItems,itemTotal,itemsAmount,orderTitle,itemsOf,expenseRows,lineCost,estimateCost,estimateProfit,estimateSummary,isArchived,archiveBatch,archiveIds,groupArchives} from './model.mjs?v=10';
 import {drawReceipt} from './receipt.mjs?v=5';
-import {initLabel} from './label.mjs?v=14';
+import {initLabel} from './label.mjs?v=15';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], E=(tag,t,cls)=>{let e=document.createElement(tag);if(t!==null)e.textContent=t;if(cls)e.className=cls;return e;};
 const preview=document.body.dataset.mode==='preview', key='takto-orders-preview-v1';
 const tg=window.Telegram?.WebApp;const d=$('#editor'), form=$('#form');let records=[],editId=null,clock=today(),timer,busy=false,quickBusy=false,calMonth=clock.slice(0,7),calDay=clock,payId=null;
@@ -197,7 +197,7 @@ function renderReceipt(){
  $('#receipt-copy').disabled=true;$('#receipt-download').disabled=true;$('#receipt-share').hidden=true;$('#receipt-error').textContent='';
  canvas.toBlob(blob=>{if(generation!==receiptGeneration)return;receiptBlob=blob;$('#receipt-copy').disabled=!blob;$('#receipt-download').disabled=!blob;$('#receipt-share').hidden=!(blob&&navigator.canShare?.({files:[new File([blob],'TAKTO-'+orderCode(receiptOrder.id)+'.png',{type:'image/png'})]}));},'image/png');
 }
-function showReceipt(o){receiptOrder=o;try{$('#receipt-width').value=localStorage.getItem('takto-receipt-width')==='80'?'80':'58'}catch{}renderReceipt();if(!receiptDialog.open)receiptDialog.showModal();}
+function showReceipt(o){receiptOrder=o;try{$('#receipt-width').value=localStorage.getItem('takto-receipt-width')==='80'?'80':'58'}catch{}renderReceipt();if(!receiptDialog.open)receiptDialog.showModal();receiptDialog.querySelector(".thermal-content").scrollTop=0;}
 $('#receipt-width').onchange=()=>{try{localStorage.setItem('takto-receipt-width',$('#receipt-width').value)}catch{}renderReceipt();};
 $('#receipt-close').onclick=()=>receiptDialog.close();
 const label=initLabel({toast});

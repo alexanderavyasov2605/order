@@ -224,3 +224,28 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .label-actions button{min-height:48px;white-space:normal;padding:8px 6px}
 #label-share:not([hidden]){grid-column:1/-1}
 @media (max-width:350px){.label-actions{grid-template-columns:repeat(2,minmax(0,1fr))}#label-copy{grid-column:1/-1}}
+
+/* v15: thermal dialogs have one scroll area and a fixed, full-width action dock. */
+@media screen {
+ #receipt-dialog[open],#label-dialog[open]{display:flex;flex-direction:column;gap:0;overflow:hidden}
+ #receipt-dialog>.section-head:first-child,#label-dialog>.section-head:first-child{position:static;flex:0 0 auto;top:auto;margin:0;padding:0 0 12px}
+ .thermal-content{flex:1 1 auto;min-height:0;overflow:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 1px 8px;scrollbar-width:thin}
+ #receipt-dialog .receipt-preview{display:block;max-height:none;overflow:visible;margin-top:10px;padding:12px}
+ #receipt-dialog .receipt-preview canvas{display:block;max-width:100%;width:auto;height:auto;margin:0 auto}
+ .thermal-footer{flex:0 0 auto;min-width:0;padding-top:10px;border-top:1px solid var(--line);background:var(--card)}
+ .thermal-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0}
+ .thermal-actions button{width:100%;min-width:0;min-height:44px;padding:9px 6px;white-space:normal;overflow-wrap:anywhere;font-size:.91rem;line-height:1.2;text-align:center}
+ #receipt-copy,#label-copy{grid-column:1/-1;font-size:1rem;min-height:46px}
+ .receipt-actions:has(#receipt-share[hidden]) #receipt-label{grid-column:1/-1}
+ .thermal-footer [role="status"]{margin:8px 0 0;overflow-wrap:anywhere;font-size:.8rem;max-height:3.5em;overflow:auto}
+ .thermal-footer [role="status"]:empty{display:none}
+ .thermal-content>p:first-child{margin-top:12px}
+}
+@media screen and (max-width:620px){
+ #receipt-dialog[open],#label-dialog[open]{padding:14px 14px calc(10px + var(--tg-bottom-reserve));}
+ .thermal-footer{padding-top:8px}
+}
+@media screen and (max-height:460px){
+ #receipt-dialog[open],#label-dialog[open]{display:block;overflow-y:auto}
+ .thermal-content{overflow:visible}
+}

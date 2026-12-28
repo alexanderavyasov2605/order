@@ -76,7 +76,7 @@ export function initLabel({toast}){
    try{localStorage.setItem('takto-label-settings',JSON.stringify({size:size.value,w:$('#label-width').value,h:$('#label-height').value,dpi:$('#label-dpi').value}))}catch{}
   }catch(e){$('#label-preview').replaceChildren();$('#label-hint').textContent='';msg.textContent=e.message}
  }
- function open(o){current=o;try{const s=JSON.parse(localStorage.getItem('takto-label-settings')||'{}');if(s.size==='custom'||Object.hasOwn(labelSizes,s.size))size.value=s.size;if(s.w)$('#label-width').value=s.w;if(s.h)$('#label-height').value=s.h;if(s.dpi==='300'||s.dpi==='203')$('#label-dpi').value=s.dpi}catch{}render();if(!d.open)d.showModal();}
+ function open(o){current=o;try{const s=JSON.parse(localStorage.getItem('takto-label-settings')||'{}');if(s.size==='custom'||Object.hasOwn(labelSizes,s.size))size.value=s.size;if(s.w)$('#label-width').value=s.w;if(s.h)$('#label-height').value=s.h;if(s.dpi==='300'||s.dpi==='203')$('#label-dpi').value=s.dpi}catch{}render();if(!d.open)d.showModal();d.querySelector(".thermal-content").scrollTop=0;}
  for(const id of ['#label-size','#label-width','#label-height','#label-dpi'])$(id).onchange=()=>current&&render();
  $('#label-close').onclick=()=>d.close();
  $('#label-download').onclick=()=>{if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename();document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)};
