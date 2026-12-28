@@ -75,7 +75,7 @@ test('Extended orders preserve contacts and material estimates; legacy clients c
  const enhanced=order({...v,phone:'+998 90 000 00 00',address:'Тестовый адрес',expenses:[
   {name:'Бумага',qty:12,unit:'лист',unitPrice:300},{name:'Плёнка',qty:0.25,unit:'м',unitPrice:16000},{name:'Упаковка',qty:1,unit:'шт',unitPrice:12000}
  ]});
- assert.equal(orderNumber(id),'TK-12345678-9ABC');
+ assert.match(orderNumber(id),/^№ [0-9]{8}$/);
  assert.equal(estimateCost(enhanced),19600);assert.equal(estimateProfit(enhanced),99400);
  assert.equal(estimateCost(v),null);assert.deepEqual(estimateSummary([enhanced,{...v,id:'22345678-1234-1234-1234-123456789abc'}],'2026-12'),{cost:19600,profit:99400,count:1,missing:1});
  assert.throws(()=>expenseRows([{name:'x',qty:-1,unit:'шт',unitPrice:0}]));
@@ -99,4 +99,26 @@ test('Extended orders preserve contacts and material estimates; legacy clients c
  const backup={app:'takto-orders',version:1,orders:[enhanced]};
  assert.equal((await req('POST','','202',backup)).status,200);
  assert.deepEqual((await (await req('GET','','202')).json()).orders,[enhanced]);db.close();
+});
+
+test('Itemised orders calculate totals, keep legacy orders and print each item without status',async()=>{
+ const {orderItems,itemsAmount,orderTitle,itemsOf,orderNumber,legacyOrderNumber,receiptData}=await import('../public/model.mjs');
+ const {receiptLines}=await import('../public/receipt.mjs');
+ const items=orderItems([{name:'Kinder',qty:2,unitPrice:45000},{name:'Блокнот',qty:1,unitPrice:35000}]);
+ assert.equal(itemsAmount(items),125000);assert.equal(orderTitle(items),'Kinder × 2, Блокнот');assert.match(orderNumber(id),/^№ [0-9]{8}$/);assert.equal(legacyOrderNumber(id),'TK-12345678-9ABC');
+ const itemized=order({...v,title:orderTitle(items),amount:itemsAmount(items),paid:50000,items,phone:'test',address:'private',expenses:[{name:'Бумага',qty:2,unit:'лист',unitPrice:300}]});
+ assert.deepEqual(itemized.items,items);assert.equal(receiptData(itemized).balance,75000);assert.deepEqual(itemsOf(v),[{name:v.title,qty:1,unitPrice:v.amount}]);
+ assert.throws(()=>order({...itemized,amount:1000}));assert.throws(()=>orderItems([{name:'X',qty:0,unitPrice:10}]));assert.throws(()=>orderItems([]));
+ const lines=receiptLines(itemized);const txt=JSON.stringify(lines);assert.ok(txt.includes('Kinder')&&txt.includes('Блокнот'));assert.ok(!txt.includes('Статус')&&!txt.includes('Осталось')&&!txt.includes('private')&&!txt.includes('Бумага'));assert.deepEqual(readBackup({app:'takto-orders',version:1,orders:[itemized]}),[itemized]);
+ const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../migrations/0001_orders.sql',import.meta.url),'utf8'));
+ const DB={prepare(sql){const q=db.prepare(sql);return {bind(...p){return {all(){return {results:q.all(...p)}},run(){return q.run(...p)},first(){return q.get(...p)}}}}}};
+ const env={DB,TAKTO_ALLOWED_IDS:'101'},a=createHandler(async s=>s||null);
+ const req=(method,path,body)=>a.fetch(new Request('https://example.test/api/orders'+path,{method,headers:{Authorization:'tma 101','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}),env);
+ assert.equal((await req('PUT','/'+id,itemized)).status,200);
+ let oldClient={...itemized};delete oldClient.items;delete oldClient.phone;delete oldClient.address;delete oldClient.expenses;
+ assert.equal((await req('PUT','/'+id,{...oldClient,amount:120000})).status,400);
+ assert.equal((await req('PUT','/'+id,{...oldClient,status:'ready'})).status,200);
+ let saved=(await (await req('GET','')).json()).orders[0];assert.deepEqual(saved.items,items);assert.equal(saved.address,'private');
+ assert.equal((await req('PATCH','/'+id,{type:'pay',received:5000,expected:JSON.stringify(saved)})).status,200);
+ saved=(await (await req('GET','')).json()).orders[0];assert.deepEqual(saved.items,items);assert.equal(saved.paid,55000);db.close();
 });

@@ -1,5 +1,5 @@
-import {statuses,today,offset,active,byDue,order,summarize,csv,forward,quickChange,gridFor,readBackup,orderNumber,expenseRows,lineCost,estimateCost,estimateProfit,estimateSummary} from './model.mjs?v=3';
-import {drawReceipt} from './receipt.mjs?v=3';
+import {statuses,today,offset,active,byDue,order,summarize,csv,forward,quickChange,gridFor,readBackup,orderNumber,legacyOrderNumber,orderCode,orderItems,itemTotal,itemsAmount,orderTitle,itemsOf,expenseRows,lineCost,estimateCost,estimateProfit,estimateSummary} from './model.mjs?v=4';
+import {drawReceipt} from './receipt.mjs?v=4';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], E=(tag,t,cls)=>{let e=document.createElement(tag);if(t!==null)e.textContent=t;if(cls)e.className=cls;return e;};
 const preview=document.body.dataset.mode==='preview', key='takto-orders-preview-v1';
 const tg=window.Telegram?.WebApp;const d=$('#editor'), form=$('#form');let records=[],editId=null,clock=today(),timer,busy=false,quickBusy=false,calMonth=clock.slice(0,7),calDay=clock,payId=null;
@@ -42,7 +42,7 @@ function render(){
  fill('#soon',opened.filter(x=>x.due>clock&&x.due<=offset(clock,7)),'Пока нет заказов на следующие 7 дней.');
  renderCal(opened);
  let f=$('#filter').value,q=$('#search').value.trim().toLocaleLowerCase('ru');
- fill('#order-list',[...records].sort(byDue).filter(o=>(f==='all'||(f==='open'?active(o):o.status===f))&&[orderNumber(o.id),o.title,o.client,o.phone,o.address,o.note].join(' ').toLocaleLowerCase('ru').includes(q)),'Нет заказов по этому фильтру.');
+ fill('#order-list',[...records].sort(byDue).filter(o=>(f==='all'||(f==='open'?active(o):o.status===f))&&[orderNumber(o.id),legacyOrderNumber(o.id),o.title,...(o.items??[]).map(r=>r.name),o.client,o.phone,o.address,o.note].join(' ').toLocaleLowerCase('ru').includes(q)),'Нет заказов по этому фильтру.');
  let month=$('#month').value;
  const sums=summarize(records,month);
  $('#totals').replaceChildren(metric('Сумма заказов',money(sums.amount)),metric('Уже оплачено',money(sums.paid)),metric('Осталось получить',money(sums.due)));
@@ -86,6 +86,26 @@ const receiptDialog=$('#receipt-dialog');
 function expenseInput(label,type,value,cls,extra={}){
  const wrap=E('label',label);const input=E('input',null,cls);input.type=type;input.value=value??'';for(const [k,v] of Object.entries(extra))input.setAttribute(k,v);wrap.append(input);input.addEventListener('input',updateEstimate);return wrap;
 }
+function itemInput(label,type,value,cls,extra={}){
+ const wrap=E('label',label),input=E('input',null,cls);input.type=type;input.value=value??'';for(const [k,v] of Object.entries(extra))input.setAttribute(k,v);wrap.append(input);input.addEventListener('input',updateItems);return wrap;
+}
+function readItems(){return $$('.item-row').map(r=>({name:r.querySelector('.item-name').value,qty:Number(r.querySelector('.item-qty').value),unitPrice:Number(r.querySelector('.item-price').value)}))}
+function addItem(r={name:'',qty:1,unitPrice:''}){
+ const root=$('#item-rows');if(root.childElementCount>=25){toast('До 25 позиций в заказе');return}
+ const row=E('div',null,'item-row'),top=E('div',null,'item-top'),fields=E('div',null,'item-fields'),remove=E('button','×','danger'),total=E('div','—','item-total');
+ remove.type='button';remove.setAttribute('aria-label','Удалить позицию');remove.onclick=()=>{row.remove();if(!root.childElementCount)addItem();updateItems()};
+ top.append(itemInput('Товар','text',r.name,'item-name',{required:'required',maxlength:'200',list:'item-suggestions',placeholder:'Kinder, блокнот…'}),remove);
+ fields.append(itemInput('Количество','number',r.qty,'item-qty',{required:'required',min:'1',max:'1000000',step:'1',inputmode:'numeric'}),itemInput('Цена за шт., сум','number',r.unitPrice,'item-price',{required:'required',min:'0',max:'100000000000',step:'1',inputmode:'numeric'}));
+ row.append(top,fields,total);root.append(row);updateItems();
+}
+function updateItems(){
+ const rows=$$('.item-row');let total=0,complete=rows.length>0;
+ rows.forEach(r=>{const n=r.querySelector('.item-name').value.trim(),q=r.querySelector('.item-qty').value,p=r.querySelector('.item-price').value,qty=Number(q),price=Number(p);const ok=q!==''&&p!==''&&Number.isSafeInteger(qty)&&qty>0&&Number.isSafeInteger(price)&&price>=0;
+  complete=complete&&ok&&!!n;if(ok){const sum=qty*price;total+=sum;r.querySelector('.item-total').textContent=money(sum)}else r.querySelector('.item-total').textContent='—';
+ });
+ form.elements.amount.value=total;form.elements.title.value=orderTitle(readItems().filter(r=>r.name.trim()));$('#item-sum').textContent=money(total);updateEstimate();
+}
+$('#add-item').onclick=()=>{addItem();$('#item-rows .item-row:last-child .item-name')?.focus()};
 function addExpense(r={name:'',qty:1,unit:'шт',unitPrice:''}){
  const root=$('#expense-rows');if(root.childElementCount>=25){toast('До 25 расходников в заказе');return}
  const row=E('div',null,'expense-row'),top=E('div',null,'expense-top'),fields=E('div',null,'expense-fields'),remove=E('button','×','danger'),total=E('div','—','expense-total');
@@ -110,13 +130,13 @@ function renderReceipt(){
  const canvas=receiptResult.canvas;$('#receipt-preview').replaceChildren(canvas);
  $('#receipt-hint').textContent='PNG '+canvas.width+' px · ширина печати '+receiptResult.printMm+' мм. В приложении принтера выбери рулон '+receiptResult.paperMm+' мм.';
  $('#receipt-download').disabled=true;$('#receipt-share').hidden=true;$('#receipt-error').textContent='';
- canvas.toBlob(blob=>{if(generation!==receiptGeneration)return;receiptBlob=blob;$('#receipt-download').disabled=!blob;$('#receipt-share').hidden=!(blob&&navigator.canShare?.({files:[new File([blob],orderNumber(receiptOrder.id)+'.png',{type:'image/png'})]}));},'image/png');
+ canvas.toBlob(blob=>{if(generation!==receiptGeneration)return;receiptBlob=blob;$('#receipt-download').disabled=!blob;$('#receipt-share').hidden=!(blob&&navigator.canShare?.({files:[new File([blob],'TAKTO-'+orderCode(receiptOrder.id)+'.png',{type:'image/png'})]}));},'image/png');
 }
 function showReceipt(o){receiptOrder=o;try{$('#receipt-width').value=localStorage.getItem('takto-receipt-width')==='80'?'80':'58'}catch{}renderReceipt();if(!receiptDialog.open)receiptDialog.showModal();}
 $('#receipt-width').onchange=()=>{try{localStorage.setItem('takto-receipt-width',$('#receipt-width').value)}catch{}renderReceipt();};
 $('#receipt-close').onclick=()=>receiptDialog.close();
-$('#receipt-download').onclick=()=>{if(!receiptBlob)return;const url=URL.createObjectURL(receiptBlob),a=E('a',null);a.href=url;a.download=orderNumber(receiptOrder.id)+'.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);};
-$('#receipt-share').onclick=async()=>{if(!receiptBlob)return;try{await navigator.share({files:[new File([receiptBlob],orderNumber(receiptOrder.id)+'.png',{type:'image/png'})]})}catch(e){if(e.name!=='AbortError')$('#receipt-error').textContent='Не получилось поделиться. Используй PNG.'}};
+$('#receipt-download').onclick=()=>{if(!receiptBlob)return;const url=URL.createObjectURL(receiptBlob),a=E('a',null);a.href=url;a.download='TAKTO-'+orderCode(receiptOrder.id)+'.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);};
+$('#receipt-share').onclick=async()=>{if(!receiptBlob)return;try{await navigator.share({files:[new File([receiptBlob],'TAKTO-'+orderCode(receiptOrder.id)+'.png',{type:'image/png'})]})}catch(e){if(e.name!=='AbortError')$('#receipt-error').textContent='Не получилось поделиться. Используй PNG.'}};
 $('#receipt-print').onclick=()=>{
  if(!receiptResult)return;const {canvas,printMm,paperMm,heightMm}=receiptResult;
  $('#receipt-print-img').src=canvas.toDataURL('image/png');$('#receipt-print-img').style.width=printMm+'mm';
@@ -128,14 +148,14 @@ function open(o,due=clock,copy=false){
  form.reset();editId=copy?null:o?.id??null;draftId=editId??crypto.randomUUID();editExpected=editId?JSON.stringify(order(o)):null;
  const v=copy?{...o,ordered:clock,due:clock,paid:0,status:'new'}:o??{title:'',client:'',phone:'',address:'',note:'',ordered:clock,due,amount:'',paid:0,status:'new'};
  for(const k of Object.keys(v)){if(form.elements.namedItem(k))form.elements[k].value=v[k];}
- $('#expense-rows').replaceChildren();for(const r of v.expenses??[])addExpense(r);updateEstimate();
+ $('#expense-rows').replaceChildren();$('#item-rows').replaceChildren();for(const r of v.expenses??[])addExpense(r);if(o){for(const r of itemsOf(o))addItem(r)}else addItem();updateItems();
  $('#order-number').textContent=orderNumber(draftId);$('#editor-title').textContent=editId?'Редактировать заказ':'Новый заказ';$('#remove').hidden=!editId;$('#duplicate').hidden=!editId;$('#form-error').textContent='';d.showModal();
 }
-function busyState(v){busy=v;for(const el of ['#save','#save-receipt','#close','#remove','#duplicate','#add-expense'])$(el).disabled=v;}
+function busyState(v){busy=v;for(const el of ['#save','#save-receipt','#close','#remove','#duplicate','#add-expense','#add-item'])$(el).disabled=v;}
 d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
 $('#close').onclick=()=>d.close();$('#duplicate').onclick=()=>{const o=records.find(x=>x.id===editId);if(o){d.close();open(o,clock,true);}};$$('[data-new]').forEach(b=>b.onclick=()=>open());
 form.onsubmit=async e=>{e.preventDefault();if(busy)return;$('#form-error').textContent='';busyState(true);
- try{const fields=Object.fromEntries(new FormData(form));const v=order({...fields,id:draftId,amount:Number(fields.amount),paid:Number(fields.paid),expenses:expenseRows(readExpenses())});
+ try{const fields=Object.fromEntries(new FormData(form));const items=orderItems(readItems());const v=order({...fields,id:draftId,title:orderTitle(items),amount:itemsAmount(items),paid:Number(fields.paid),expenses:expenseRows(readExpenses()),items});
  const saved=await list('PUT',{...v,expected:editExpected},v.id);records=records.filter(x=>x.id!==saved.id).concat(saved);d.close();render();toast('Заказ сохранён');if(e.submitter?.id==='save-receipt')showReceipt(saved);}
  catch(e){$('#form-error').textContent=e.message;}finally{busyState(false);}
 };

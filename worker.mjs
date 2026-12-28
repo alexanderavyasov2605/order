@@ -74,7 +74,7 @@ export function createHandler(verify=tgUser){
     if(Object.hasOwn(raw,'expected')&&raw.expected!==null&&(!previous||raw.expected!==JSON.stringify(order(previous))))return json({error:'Заказ изменился. Обнови список и открой заново.'},409);
     if(Object.hasOwn(raw,'expected')&&raw.expected===null&&previous)return json({error:'Такой заказ уже существует. Обнови список.'},409);
     // An older installed client does not know these fields; never erase them implicitly.
-    if(previous)for(const key of ['phone','address','expenses'])if(!Object.hasOwn(raw,key)&&Object.hasOwn(previous,key))raw[key]=previous[key];
+    if(previous)for(const key of ['phone','address','expenses','items'])if(!Object.hasOwn(raw,key)&&Object.hasOwn(previous,key))raw[key]=previous[key];
     let v;try{v=order(raw);}catch(e){return json({error:e.message},400);}
     let saved;
     if(row)saved=await env.DB.prepare('UPDATE orders SET due=?,payload=? WHERE owner=? AND id=? AND payload=? RETURNING payload').bind(v.due,JSON.stringify(v),owner,id,row.payload).first();
