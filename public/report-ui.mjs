@@ -1,12 +1,12 @@
+import {requestApi} from './transport.mjs?v=11';
 import {dailyReport} from './report-model.mjs?v=10';
 export function initReport({preview,tg,getOrders,toast}){
  const $=s=>document.querySelector(s),d=$('#report-dialog'),msg=$('#report-message'),form=$('#report-form');let loading=false,busy=false,configured=false,settings={enabled:false,hour:21};
  for(let hour=0;hour<24;hour++){const o=document.createElement('option');o.value=String(hour);o.textContent=String(hour).padStart(2,'0')+':00';form.elements.hour.append(o)}
  async function api(method='GET',body){
   if(preview){if(method==='GET')return {settings,configured:false,report:dailyReport(getOrders(),[],[]),last:null};throw Error('Отправка в Telegram доступна только в настоящем кабинете.')}
-  const headers={Authorization:'tma '+(tg?.initData||'')};if(body)headers['Content-Type']='application/json';
   const paths=method==='GET'?['/api/daily-summary','/api/report']:['/api/daily-summary'];let r=null,last=null;
-  for(const path of paths){try{r=await fetch(path,{method,headers,body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'same-origin'});if(r.status===404&&method==='GET'){last=Error('Настройки ещё не доступны.');r=null;continue}break}catch(e){last=e;r=null}}
+  for(const path of paths){try{r=await requestApi(path,{method,body},tg);if(r.status===404&&method==='GET'){last=Error('Настройки ещё не доступны.');r=null;continue}break}catch(e){last=e;r=null}}
   if(!r)throw Error(method==='POST'?'Не удалось подтвердить отправку. Проверь чат бота перед повтором.':'Не удалось подключиться к настройкам. Переоткрой Mini App или нажми «Обновить».');
   let j;try{j=await r.json()}catch{throw Error('Сервер не вернул настройки. Нажми «Обновить» после переоткрытия кабинета.')}
   if(!r.ok)throw Error(j.error||'Не удалось открыть отчёт.');return j;

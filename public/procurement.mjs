@@ -1,3 +1,4 @@
+import {requestApi} from './transport.mjs?v=11';
 import {arrivalHistory,recipeCapacities,shoppingList} from './procurement-model.mjs?v=10';
 export function initProcurement({preview,tg,getOrders,money,toast}){
  const root=document.querySelector('#procurement'),E=(tag,t,cls)=>{const e=document.createElement(tag);if(t!==null)e.textContent=t;if(cls)e.className=cls;return e},num=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3}).format(n),opt=(v,t)=>{const o=E('option',t);o.value=v;return o},btn=(text,fn,cl='light compact')=>{const b=E('button',text,cl);b.type='button';b.onclick=fn;return b};
@@ -6,7 +7,7 @@ export function initProcurement({preview,tg,getOrders,money,toast}){
  try{Object.assign(targets,JSON.parse(localStorage.getItem(targetKey)||'{}'))}catch{}
  const saveTargets=()=>{try{localStorage.setItem(targetKey,JSON.stringify(targets))}catch{}};
  async function read(area){if(preview){const k=area==='stock'?'takto-stock-preview-v7':'takto-recipes-preview-v8';return JSON.parse(localStorage.getItem(k)||'[]')}
-  const r=await fetch('/api/'+area,{headers:{Authorization:'tma '+(tg?.initData||'')},cache:'no-store'}),j=await r.json();if(!r.ok)throw Error(j.error||'Не удалось загрузить закупки');return area==='stock'?j.items:j.recipes;
+  const r=await requestApi('/api/'+area,{},tg),j=await r.json();if(!r.ok)throw Error(j.error||'Не удалось загрузить закупки');return area==='stock'?j.items:j.recipes;
  }
  const box=(eyebrow,title)=>{const b=E('div',null,'box'),header=E('div',null,'section-head'),head=E('div',null);head.append(E('p',eyebrow,'eyebrow'),E('h2',title));header.append(head);b.append(header);return {b,header}};
  const err=s=>E('p',s,'muted sm');

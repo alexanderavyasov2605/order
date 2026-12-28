@@ -1,16 +1,17 @@
+import {requestApi,connectionMode,configureTransport} from './transport.mjs?v=11';
 import {initConveyor} from './conveyor.mjs?v=10';
 import {stageLabel} from './conveyor-model.mjs?v=10';
-import {initProcurement} from './procurement.mjs?v=10';
+import {initProcurement} from './procurement.mjs?v=11';
 import {initInsights} from './insights.mjs?v=10';
-import {initReport} from './report-ui.mjs?v=10.1';
+import {initReport} from './report-ui.mjs?v=11';
 import {initTech} from './tech-ui.mjs?v=9';
-import {initPrintBatch} from './print-batch.mjs?v=8';
+import {initPrintBatch} from './print-batch.mjs?v=11';
 import {allocatedEstimate,printCost,isSharedExpense} from './print-model.mjs?v=10';
-import {initRecipes} from './recipes.mjs?v=9';
+import {initRecipes} from './recipes.mjs?v=11';
 import {parseQuickOrder} from './quick-order.mjs?v=8';
-import {initCash} from './cash.mjs?v=8';
+import {initCash} from './cash.mjs?v=11';
 import {withPayment,undatedPaid} from './cash-model.mjs?v=10';
-import {initStock} from './stock.mjs?v=8';
+import {initStock} from './stock.mjs?v=11';
 import {catalogPresets,presetChoices,presetTarget} from './presets.mjs?v=6';
 import {statuses,today,offset,active,byDue,order,summarize,csv,forward,quickChange,gridFor,readBackup,orderNumber,legacyOrderNumber,orderCode,orderItems,itemTotal,itemsAmount,orderTitle,itemsOf,expenseRows,lineCost,estimateCost,estimateProfit,estimateSummary,isArchived,archiveBatch,archiveIds,groupArchives} from './model.mjs?v=10';
 import {drawReceipt} from './receipt.mjs?v=5';
@@ -23,7 +24,7 @@ const list=async(method='GET',data,id)=>{
  if(preview){const map=new Map(JSON.parse(localStorage.getItem(key)||'[]').map(x=>[x.id,x]));const visible=()=>[...map.values()].filter(x=>!isArchived(x));
  if(id==='archive'){if(method==='GET')return {batches:groupArchives([...map.values()])};if(method==='POST'){const ids=archiveIds(data.ids),batch=archiveBatch();let archived=0;for(const key of ids){const o=map.get(key);if(o&&!isArchived(o)){map.set(key,{...o,_archive:batch});archived++;}}localStorage.setItem(key,JSON.stringify([...map.values()]));return {batch,archived,orders:visible()};}if(method==='PUT'){let restored=0;for(const [key,o]of map)if(o._archive===data.batch){const {_archive,...plain}=o;map.set(key,plain);restored++}localStorage.setItem(key,JSON.stringify([...map.values()]));return {restored,orders:visible()};}}
  if(method==='GET')return visible();if(method==='DELETE'){const prev=map.get(id);if(prev?.paymentEvents?.length||prev?.printShares?.length)throw Error('Заказ связан с кассой или складом. Используй архив.');if(!isArchived(prev))map.delete(id);}else if(method==='PATCH'){const prev=map.get(id);if(!prev||isArchived(prev)||data.expected!==JSON.stringify(order(prev)))throw Error('Заказ изменился. Обнови страницу.');data=order(data.type==='allocate'?withPayment(prev,prev,{date:data.date,allocate:data.received}):withPayment(prev,quickChange(prev,data),{date:data.type==='pay'?data.date:''}));map.set(id,data);}else if(method==='POST'){for(const x of readBackup(data))if(!map.has(x.id))map.set(x.id,x);data=visible();}else{const previous=map.get(id);if(isArchived(previous))throw Error('Заказ в архиве.');if(Object.hasOwn(data,'expected')&&(data.expected===null?!!previous:!previous||JSON.stringify(order(previous))!==data.expected))throw Error('Заказ изменился. Обнови страницу.');if(previous?.printShares)data.printShares=previous.printShares;if(previous?.stage&&!Object.hasOwn(data,'stage'))data.stage=previous.stage;if(previous?.source&&!Object.hasOwn(data,'source'))data.source=previous.source;data=order(withPayment(previous,order(data),{date:data.paymentDate}));map.set(data.id,data);}localStorage.setItem(key,JSON.stringify([...map.values()]));return data;}
- let r;try{r=await fetch('/api/orders'+(id?'/'+id:''),{method,headers:{Authorization:'tma '+(tg?.initData||''),'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store'});}catch{throw Error('Нет связи. Попробуй ещё раз.');}
+ let r;try{r=await requestApi('/api/orders'+(id?'/'+id:''),{method,body:data},tg);}catch(e){throw Error(e?.message?.includes('Нет связи')?e.message:'Нет связи. Обнови кабинет и проверь соединение.');}
  let j;try{j=await r.json();}catch{throw Error('Не удалось получить ответ сервера.');}
  if(!r.ok)throw Error(j.error||'Не удалось сохранить заказ.');return id==='archive'?j:j.orders??j.order;
 };
@@ -291,10 +292,16 @@ async function restoreArchive(b){
  finally{archiveBusy=false;$('#archive-reset').disabled=!records.length;loadArchives()}
 }
 $('#archive-reset').onclick=archiveAll;$('#archive-refresh').onclick=loadArchives;
+const connectionDialog=$('#connection-dialog');
+function updateConnectionLabel(){if(!preview&&tg?.initData)$('#mode-label').textContent=connectionMode(tg)==='compatible'?'Связь · ПК':'Облако';}
+$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value='auto';$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · текущий режим: '+(connectionMode(tg)==='compatible'?'совместимый':'стандартный');$('#connection-status').textContent='';connectionDialog.showModal()};
+$('#connection-close').onclick=()=>connectionDialog.close();
+$('#connection-mode').onchange=()=>{configureTransport($('#connection-mode').value);updateConnectionLabel();$('#connection-status').textContent='Проверь связь перед следующим изменением.'};
+$('#connection-test').onclick=async()=>{const b=$('#connection-test');b.disabled=true;$('#connection-status').textContent='Проверяю ответ сервера…';try{records=await list();if(!$('#month').value)$('#month').value=today().slice(0,7);render();tab(location.hash.slice(1));$('#gate').hidden=true;$('#app').hidden=false;$('#header-add').hidden=false;updateConnectionLabel();$('#connection-status').textContent='✓ Связь есть. Получено заказов: '+records.length+'. Режим: '+(connectionMode(tg)==='compatible'?'совместимый':'стандартный')+'.';}catch(e){$('#connection-status').textContent=e.message}finally{b.disabled=false}};
 async function init(){
  if(!preview&&!tg?.initData){$('#gate').textContent='Открой кабинет кнопкой меню бота в Telegram. В обычном браузере заказы недоступны.';return;}
- if(preview){$('#mode-label').textContent='Превью · этот браузер';}else{tg.ready();tg.expand();$('#mode-label').textContent='Облачное сохранение';}
- try{records=await list();$('#month').value=clock.slice(0,7);render();tab(location.hash.slice(1));$('#gate').hidden=true;$('#app').hidden=false;$('#header-add').hidden=false;}
+ if(preview){$('#mode-label').textContent='Превью · этот браузер';}else{tg.ready();tg.expand();$('#mode-label').disabled=false;updateConnectionLabel();}
+ try{records=await list();updateConnectionLabel();$('#month').value=clock.slice(0,7);render();tab(location.hash.slice(1));$('#gate').hidden=true;$('#app').hidden=false;$('#header-add').hidden=false;}
  catch(e){$('#gate').textContent=e.message;}
 }
 init();

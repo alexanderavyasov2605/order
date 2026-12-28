@@ -1,3 +1,4 @@
+import {requestApi} from './transport.mjs?v=11';
 import {splitPrint} from './print-model.mjs?v=8';
 import {stockChange} from './stock-model.mjs?v=7';
 import {orderNumber} from './model.mjs?v=8';
@@ -14,7 +15,7 @@ export function initPrintBatch({preview,tg,getOrders,money,toast,reloadOrders,re
    const batch={id,at:now.toISOString(),materialId:material.id,name:material.name,unit:material.unit,qty:data.qty,unitPrice:material.unitPrice,totalCost:data.qty*material.unitPrice,shares};
    applyPreview(batch);localStorage.setItem(skey,JSON.stringify(stock.map(s=>s.id===next.id?next:s)));localStorage.setItem(bkey,JSON.stringify(all.concat(batch)));return {batch};
   }
-  const r=await fetch('/api/'+area+(id?'/'+id:''),{method,headers:{Authorization:'tma '+(tg?.initData||''),'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error||'Ошибка печати');return j;
+  const r=await requestApi('/api/'+area+(id?'/'+id:''),{method,body:data},tg);const j=await r.json();if(!r.ok)throw Error(j.error||'Ошибка печати');return j;
  }
  function history(){const root=$('#print-batch-history');root.replaceChildren();for(const b of [...batches].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,10)){const row=E('div',null,'cash-row'),left=E('div',null),right=E('div',null,'cash-right');left.append(E('strong',b.name+' · '+num(b.qty)+' лист.'),E('small',b.shares.map(s=>orderNumber(s.orderId)+' → '+money(s.cost)).join(' · ')));right.append(E('strong',money(b.totalCost)));row.append(left,right);root.append(row)}if(!batches.length)root.append(E('p','Общих листов пока нет.','empty'))}
  async function load(){if(loading)return;loading=true;try{const [a,b]=await Promise.all([api('stock'),api('print-batch')]);stock=a.items.filter(s=>['лист','шт'].includes(s.unit));batches=b.batches;history();$('#print-batch-status').textContent=''}catch(e){$('#print-batch-status').textContent=e.message}finally{loading=false}}

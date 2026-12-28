@@ -1,3 +1,4 @@
+import {requestApi} from './transport.mjs?v=11';
 import {categories,units,stockStats,stockChange} from './stock-model.mjs?v=7';
 export function initStock({preview,tg,toast,money,addExpense,download,onUpdate=()=>{}}){
  const $=s=>document.querySelector(s),E=(tag,t,cls)=>{const e=document.createElement(tag);if(t!==null)e.textContent=t;if(cls)e.className=cls;return e;};
@@ -8,7 +9,7 @@ export function initStock({preview,tg,toast,money,addExpense,download,onUpdate=(
  const button=(name,fn,cls='light compact')=>{const b=E('button',name,cls);b.type='button';b.onclick=fn;return b};
  async function request(command){
   if(preview){const map=new Map(JSON.parse(localStorage.getItem(key)||'[]').map(i=>[i.id,i]));if(!command)return [...map.values()];const next=stockChange(map.get(command.id),command);map.set(next.id,next);localStorage.setItem(key,JSON.stringify([...map.values()]));return next}
-  const r=await fetch('/api/stock'+(command?'/'+command.id:''),{method:command?'PUT':'GET',headers:{Authorization:'tma '+(tg?.initData||''),'Content-Type':'application/json'},body:command?JSON.stringify(command):undefined,cache:'no-store'});
+  const r=await requestApi('/api/stock'+(command?'/'+command.id:''),{method:command?'PUT':'GET',body:command},tg);
   const j=await r.json();if(!r.ok)throw Error(j.error||'Ошибка склада');return command?j.item:j.items;
  }
  function render(){

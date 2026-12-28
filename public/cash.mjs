@@ -1,3 +1,4 @@
+import {requestApi} from './transport.mjs?v=11';
 import {cashCategories,cashEntry,cashReport,cashToday,undatedPaid} from './cash-model.mjs?v=8';
 export function initCash({preview,tg,getOrders,money,orderNumber,onAllocate,onOrder,toast,download}){
  const $=s=>document.querySelector(s),E=(tag,t,cl)=>{let e=document.createElement(tag);if(t!==null)e.textContent=t;if(cl)e.className=cl;return e;};
@@ -7,7 +8,7 @@ export function initCash({preview,tg,getOrders,money,orderNumber,onAllocate,onOr
  $('#cash-month').value=cashToday().slice(0,7);
  async function api(method='GET',id=null,data=null){
   if(preview){let a=JSON.parse(localStorage.getItem(key)||'[]');if(method==='GET')return a;if(method==='PUT'){const e=cashEntry(data),old=a.find(x=>x.id===id);if(old)return old;a.push(e);localStorage.setItem(key,JSON.stringify(a));return e;}if(method==='PATCH'){const e=a.find(x=>x.id===id);if(!e)throw Error('Расход не найден');e.voidedAt=new Date().toISOString();localStorage.setItem(key,JSON.stringify(a));return e;}}
-  const r=await fetch('/api/cash'+(id?'/'+id:''),{method,headers:{Authorization:'tma '+(tg?.initData||''),'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error||'Ошибка кассы');return method==='GET'?j.expenses:j.expense;
+  const r=await requestApi('/api/cash'+(id?'/'+id:''),{method,body:data},tg);const j=await r.json();if(!r.ok)throw Error(j.error||'Ошибка кассы');return method==='GET'?j.expenses:j.expense;
  }
  function render(){
   const orders=getOrders(),r=cashReport(orders,expenses,$('#cash-month').value),metric=(name,v,cl='')=>{const e=E('div',null,'metric '+cl);e.append(E('span',name),E('strong',v));return e};

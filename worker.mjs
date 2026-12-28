@@ -28,8 +28,25 @@ export async function tgUser(data,botId,pub=prodKey,now=Date.now()){
 }
 const json=(obj,status=200)=>Response.json(obj,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export function createHandler(verify=tgUser){
- return {async fetch(req,env){
+ const dispatch=async(req,env,bridgeInit=null)=>{
   const u=new URL(req.url);
+  if(u.pathname==='/api/bridge'){
+   if(req.method!=='POST')return json({error:'Операция недоступна.'},405);
+   if(req.headers.get('Origin')&&req.headers.get('Origin')!==u.origin)return json({error:'Запрос отклонён.'},403);
+   if(!req.headers.get('Content-Type')?.toLowerCase().startsWith('text/plain'))return json({error:'Неверный формат.'},415);
+   let payload;try{
+    const raw=await req.text();if(raw.length>4200000)return json({error:'Запрос слишком большой.'},413);
+    payload=JSON.parse(raw);if(!payload||typeof payload.initData!=='string'||payload.initData.length>12288||typeof payload.path!=='string'||!['GET','PUT','POST','PATCH','DELETE'].includes(payload.method))throw Error();
+   }catch{return json({error:'Некорректный запрос.'},400)}
+   // Only our internal API paths, never arbitrary URLs, user-supplied host, or another bridge.
+   const match=payload.path.match(/^\/api\/(orders|stock|cash|recipes|production|print-batch|report|daily-summary)(?:\/([a-f0-9-]{36}|archive))?$/);
+   if(!match||(match[2]&&match[2]!=='archive'&&!idPattern.test(match[2]))||(match[2]==='archive'&&match[1]!=='orders'))return json({error:'Не найдено.'},404);
+   try{
+    const h=new Headers({'Content-Type':'application/json'});const origin=req.headers.get('Origin');if(origin)h.set('Origin',origin);
+    const input=new Request(new URL(payload.path,u.origin),{method:payload.method,headers:h,body:payload.method==='GET'||payload.method==='DELETE'||payload.body==null?undefined:JSON.stringify(payload.body)});
+    return await dispatch(input,env,payload.initData);
+   }catch{return json({error:'Не удалось обработать запрос.'},503)}
+  }
   if(!u.pathname.startsWith('/api/')){
    const a=await env.ASSETS.fetch(req);const h=new Headers(a.headers);
    h.set('X-Content-Type-Options','nosniff');h.set('Referrer-Policy','no-referrer');
@@ -37,7 +54,7 @@ export function createHandler(verify=tgUser){
    return new Response(a.body,{status:a.status,headers:h});
   }
   const path=u.pathname.split('/');if(!['orders','stock','cash','recipes','production','print-batch','report','daily-summary'].includes(path[2])||path.length>4||(path.length===4&&!(path[2]==='orders'&&path[3]==='archive')&&!idPattern.test(path[3])))return json({error:'Не найдено.'},404);
-  const a=req.headers.get('Authorization')??'', owner=await verify(a.startsWith('tma ')?a.slice(4):'',env.TAKTO_BOT_ID);
+  const a=req.headers.get('Authorization')??'', owner=await verify(bridgeInit!==null?bridgeInit:(a.startsWith('tma ')?a.slice(4):''),env.TAKTO_BOT_ID);
   if(!owner)return json({error:'Сессия Telegram недействительна. Закрой и заново открой кабинет кнопкой бота.'},401);
   const allow=(env.TAKTO_ALLOWED_IDS??'').split(',').map(x=>x.trim()).filter(x=>numeric.test(x));
   if(!allow.includes(owner))return json({error:'Нет доступа. Твой Telegram ID: '+owner+'. Добавь его в TAKTO_ALLOWED_IDS.'},403);
@@ -129,6 +146,7 @@ export function createHandler(verify=tgUser){
    catch{return json({error:'Не удалось удалить заказ из D1.'},503);}
   }
   return json({error:'Операция недоступна.'},405);
- }};
+ };
+ return {fetch(req,env){return dispatch(req,env)}};
 }
 export default {...createHandler(),async scheduled(controller,env){await runDailyReports(controller,env)}};

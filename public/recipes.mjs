@@ -1,3 +1,4 @@
+import {requestApi} from './transport.mjs?v=11';
 import {techDraftRows} from './techcards.mjs?v=9';
 import {recipeKey,recipeRecord,recipePlan} from './recipe-model.mjs?v=8';
 import {stockChange} from './stock-model.mjs?v=7';
@@ -19,7 +20,7 @@ export function initRecipes({preview,tg,catalog,getOrders,readItems,replaceExpen
    const now=new Date(),updated=new Map(stock.map(s=>[s.id,s]));for(const l of plan.lines){const prev=updated.get(l.materialId);updated.set(l.materialId,stockChange(prev,{id:prev.id,type:'out',opId:o.id,expected:prev.revision,qty:l.qty,note:orderNumber(o.id)+' · рецептура'},now));}
    const doc={orderId:o.id,at:now.toISOString(),lines:plan.lines,totalCost:plan.estimatedCost,sharedCost:plan.sharedCost};put(skey,[...updated.values()]);put(pkey,receipts.concat(doc));return {receipt:doc,plan:null};
   }
-  const r=await fetch('/api/'+area+(id?'/'+id:''),{method,headers:{Authorization:'tma '+(tg?.initData||''),'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error||'Ошибка рецептур');return j;
+  const r=await requestApi('/api/'+area+(id?'/'+id:''),{method,body:data},tg);const j=await r.json();if(!r.ok)throw Error(j.error||'Ошибка рецептур');return j;
  }
  function productOptions(){const root=$('#recipe-products'),names=[...new Set([...catalog.map(p=>p.name),...getOrders().flatMap(o=>itemsOf(o).map(i=>i.name))])];root.replaceChildren(...names.map(x=>opt(x,x)))}
  function render(){const root=$('#recipe-list');root.replaceChildren();for(const r of recipes){const row=E('div',null,'cash-row'),left=E('div',null);left.append(E('strong',r.name+(r.active?'':' · отключена')),E('small',r.lines.map(l=>{const s=stock.find(x=>x.id===l.materialId);return (s?.name||'Материал')+' × '+qty(l.qty)+' '+(s?.unit||'')}).join(' · ')));row.append(left,btn('Править',()=>open(r)));root.append(row)}if(!recipes.length)root.append(E('p','Нет рецептур. Добавь первую после внесения материалов.','empty'));$('#recipe-add').disabled=!loaded||!stock.length;
