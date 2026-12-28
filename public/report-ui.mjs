@@ -1,4 +1,4 @@
-import {requestApi} from './transport.mjs?v=11';
+import {requestApi} from './transport.mjs?v=12';
 import {dailyReport} from './report-model.mjs?v=10';
 export function initReport({preview,tg,getOrders,toast}){
  const $=s=>document.querySelector(s),d=$('#report-dialog'),msg=$('#report-message'),form=$('#report-form');let loading=false,busy=false,configured=false,settings={enabled:false,hour:21};

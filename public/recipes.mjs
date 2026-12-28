@@ -1,4 +1,4 @@
-import {requestApi} from './transport.mjs?v=11';
+import {requestApi} from './transport.mjs?v=12';
 import {techDraftRows} from './techcards.mjs?v=9';
 import {recipeKey,recipeRecord,recipePlan} from './recipe-model.mjs?v=8';
 import {stockChange} from './stock-model.mjs?v=7';

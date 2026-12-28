@@ -1,4 +1,4 @@
-import {requestApi} from './transport.mjs?v=11';
+import {requestApi} from './transport.mjs?v=12';
 import {cashCategories,cashEntry,cashReport,cashToday,undatedPaid} from './cash-model.mjs?v=8';
 export function initCash({preview,tg,getOrders,money,orderNumber,onAllocate,onOrder,toast,download}){
  const $=s=>document.querySelector(s),E=(tag,t,cl)=>{let e=document.createElement(tag);if(t!==null)e.textContent=t;if(cl)e.className=cl;return e;};

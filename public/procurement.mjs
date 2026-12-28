@@ -1,4 +1,4 @@
-import {requestApi} from './transport.mjs?v=11';
+import {requestApi} from './transport.mjs?v=12';
 import {arrivalHistory,recipeCapacities,shoppingList} from './procurement-model.mjs?v=10';
 export function initProcurement({preview,tg,getOrders,money,toast}){
  const root=document.querySelector('#procurement'),E=(tag,t,cls)=>{const e=document.createElement(tag);if(t!==null)e.textContent=t;if(cls)e.className=cls;return e},num=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3}).format(n),opt=(v,t)=>{const o=E('option',t);o.value=v;return o},btn=(text,fn,cl='light compact')=>{const b=E('button',text,cl);b.type='button';b.onclick=fn;return b};

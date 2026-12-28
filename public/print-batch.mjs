@@ -1,4 +1,4 @@
-import {requestApi} from './transport.mjs?v=11';
+import {requestApi} from './transport.mjs?v=12';
 import {splitPrint} from './print-model.mjs?v=8';
 import {stockChange} from './stock-model.mjs?v=7';
 import {orderNumber} from './model.mjs?v=8';

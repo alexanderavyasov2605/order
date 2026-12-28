@@ -1,4 +1,4 @@
-import {requestApi} from './transport.mjs?v=11';
+import {requestApi} from './transport.mjs?v=12';
 import {categories,units,stockStats,stockChange} from './stock-model.mjs?v=7';
 export function initStock({preview,tg,toast,money,addExpense,download,onUpdate=()=>{}}){
  const $=s=>document.querySelector(s),E=(tag,t,cls)=>{const e=document.createElement(tag);if(t!==null)e.textContent=t;if(cls)e.className=cls;return e;};

@@ -150,3 +150,43 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .tabs .mobile-more{display:none}.more-grid{display:grid;gap:9px;margin-top:14px}.more-grid button{display:grid;grid-template-columns:34px minmax(0,1fr);text-align:left;gap:3px 12px;border:1px solid var(--line);border-radius:13px;background:#f2ebd9;color:var(--ink);padding:12px;min-height:64px}.more-grid button span{grid-row:1/3;background:var(--ink);color:white;border-radius:10px;font-size:1.2rem;display:grid;place-items:center;width:34px;height:34px}.more-grid button small{font-size:.78rem;color:var(--muted)}#procurement{scroll-margin-top:10px}.more-grid [aria-current=page]{background:#e6edc7;border-color:#a9ba72}
 @media(max-width:620px){.tabs{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding-inline:4px}.tabs .desktop-tab{display:none}.tabs .mobile-more{display:flex}.tabs button{font-size:clamp(.62rem,2.4vw,.73rem);padding:5px 1px}.tabs button svg{width:21px;height:21px}.more-dialog{align-self:end;margin:auto auto 0;width:100%;max-width:100%;border-radius:20px 20px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}}
 .connection-chip{border:1px solid var(--line);cursor:pointer;color:var(--ink);font-family:inherit;min-height:30px}.connection-chip:not(:disabled):hover{border-color:var(--ink)}.connection-chip:disabled{cursor:default;opacity:1}#connection-dialog #connection-test{margin:12px 0 4px;width:100%}@media(max-width:350px){.top-tools .connection-chip{display:block;font-size:.59rem;padding:3px 6px}.top-tools{gap:4px}}
+
+/* v12: keep Telegram's native controls clear, and keep long forms usable. */
+:root{--tg-safe-top:0px;--tg-safe-bottom:0px;--visible-height:100dvh}
+@media screen{
+ dialog[open]{overscroll-behavior:contain;scrollbar-width:thin}
+ dialog>.section-head:first-child,dialog>form>.section-head:first-child{position:sticky;top:-18px;z-index:3;background:var(--card);padding:14px 0 12px;margin-top:-10px;border-bottom:1px solid var(--line)}
+ dialog .section-head>button[aria-label^="Закрыть"]{flex:0 0 44px;width:44px;min-height:44px;font-size:1.12rem;border-radius:50%;padding:0;display:grid;place-items:center}
+ dialog .actions{flex-wrap:wrap;gap:8px}
+ dialog .actions button{white-space:normal;min-width:0}
+ .editor-secondary:has(button:not([hidden])){margin-top:6px}
+ .editor-actions{position:sticky;bottom:-18px;z-index:2;background:var(--card);padding:12px 0 16px;border-top:1px solid var(--line)}
+ .editor-actions button{flex:1}
+ .report-preview-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}
+ #report-dialog .report-preview-head h3{margin:0}
+ #report-refresh{min-height:42px;white-space:nowrap;font-size:.8rem}
+ #report-form .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #report-form .actions button{min-height:48px;line-height:1.15;padding:10px}
+ #connection-details{font-size:.77rem}
+}
+@media screen and (max-width:620px){
+ :root[data-tg-mobile="true"]{--tg-top-reserve:max(92px,var(--tg-safe-top),env(safe-area-inset-top,0px));--tg-bottom-reserve:max(var(--tg-safe-bottom),env(safe-area-inset-bottom,0px))}
+ :root:not([data-tg-mobile="true"]){--tg-top-reserve:max(12px,env(safe-area-inset-top,0px));--tg-bottom-reserve:env(safe-area-inset-bottom,0px)}
+ .shell{padding-top:var(--tg-top-reserve);padding-bottom:calc(88px + var(--tg-bottom-reserve))}
+ .tabs{padding-bottom:calc(6px + var(--tg-bottom-reserve))}
+ dialog[open]{position:fixed;inset:auto 0 var(--visible-bottom,0px);width:100%;max-width:100%;max-height:calc(var(--visible-height) - var(--tg-top-reserve) - 8px);margin:0;padding:16px 16px calc(18px + var(--tg-bottom-reserve));border-radius:22px 22px 0 0;overflow:auto;animation:sheet-enter .2s ease-out}
+ dialog>.section-head:first-child,dialog>form>.section-head:first-child,dialog .tech-header{top:-16px;margin-top:-10px;padding:14px 0 12px}
+ dialog .actions:not(.editor-secondary) button{flex:1 1 120px;min-height:48px}
+ dialog input:not([type=checkbox]),dialog select,dialog textarea{font-size:16px}
+ .editor-secondary button{flex:1 1 85px;font-size:.78rem}
+ .editor-actions{bottom:calc(-18px - var(--tg-bottom-reserve));padding:10px 0 calc(12px + var(--tg-bottom-reserve))}
+ #report-dialog .report-preview{margin-bottom:0;font-size:.85rem}
+ #report-form{gap:12px}
+ #report-form .actions button{font-size:.87rem}
+ .toast{bottom:calc(84px + var(--tg-bottom-reserve))}
+ @keyframes sheet-enter{from{transform:translateY(35px);opacity:.55}to{transform:translateY(0);opacity:1}}
+ @media(prefers-reduced-motion:reduce){dialog[open]{animation:none}}
+}
+@media screen and (max-width:340px){
+ #report-form .actions{grid-template-columns:1fr}
+}

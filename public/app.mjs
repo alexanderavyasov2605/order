@@ -1,17 +1,17 @@
-import {requestApi,connectionMode,configureTransport} from './transport.mjs?v=11';
+import {requestApi,connectionMode,configureTransport,transportLabel,diagnoseTransport} from './transport.mjs?v=12';
 import {initConveyor} from './conveyor.mjs?v=10';
 import {stageLabel} from './conveyor-model.mjs?v=10';
-import {initProcurement} from './procurement.mjs?v=11';
+import {initProcurement} from './procurement.mjs?v=12';
 import {initInsights} from './insights.mjs?v=10';
-import {initReport} from './report-ui.mjs?v=11';
+import {initReport} from './report-ui.mjs?v=12';
 import {initTech} from './tech-ui.mjs?v=9';
-import {initPrintBatch} from './print-batch.mjs?v=11';
+import {initPrintBatch} from './print-batch.mjs?v=12';
 import {allocatedEstimate,printCost,isSharedExpense} from './print-model.mjs?v=10';
-import {initRecipes} from './recipes.mjs?v=11';
+import {initRecipes} from './recipes.mjs?v=12';
 import {parseQuickOrder} from './quick-order.mjs?v=8';
-import {initCash} from './cash.mjs?v=11';
+import {initCash} from './cash.mjs?v=12';
 import {withPayment,undatedPaid} from './cash-model.mjs?v=10';
-import {initStock} from './stock.mjs?v=11';
+import {initStock} from './stock.mjs?v=12';
 import {catalogPresets,presetChoices,presetTarget} from './presets.mjs?v=6';
 import {statuses,today,offset,active,byDue,order,summarize,csv,forward,quickChange,gridFor,readBackup,orderNumber,legacyOrderNumber,orderCode,orderItems,itemTotal,itemsAmount,orderTitle,itemsOf,expenseRows,lineCost,estimateCost,estimateProfit,estimateSummary,isArchived,archiveBatch,archiveIds,groupArchives} from './model.mjs?v=10';
 import {drawReceipt} from './receipt.mjs?v=5';
@@ -293,11 +293,31 @@ async function restoreArchive(b){
 }
 $('#archive-reset').onclick=archiveAll;$('#archive-refresh').onclick=loadArchives;
 const connectionDialog=$('#connection-dialog');
-function updateConnectionLabel(){if(!preview&&tg?.initData)$('#mode-label').textContent=connectionMode(tg)==='compatible'?'Связь · ПК':'Облако';}
-$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value='auto';$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · текущий режим: '+(connectionMode(tg)==='compatible'?'совместимый':'стандартный');$('#connection-status').textContent='';connectionDialog.showModal()};
+function updateInsets(){
+ const root=document.documentElement;
+ const mobile=!preview&&/^(ios|android|android_x)$/i.test(tg?.platform??'');
+ root.dataset.tgMobile=String(mobile);
+ const inset=(edge)=>Math.max(0,Number(tg?.safeAreaInset?.[edge])||0)+Math.max(0,Number(tg?.contentSafeAreaInset?.[edge])||0);
+ root.style.setProperty('--tg-safe-top',inset('top')+'px');
+ root.style.setProperty('--tg-safe-bottom',inset('bottom')+'px');
+ const h=Math.min(window.innerHeight,window.visualViewport?.height||window.innerHeight,tg?.viewportHeight||window.innerHeight);
+ root.style.setProperty('--visible-height',Math.max(180,Math.round(h))+'px');
+ root.style.setProperty('--visible-bottom',Math.max(0,Math.round(window.innerHeight-h-(window.visualViewport?.offsetTop||0)))+'px');
+}
+updateInsets();window.addEventListener('resize',updateInsets);window.visualViewport?.addEventListener('resize',updateInsets);
+for(const event of ['safeAreaChanged','contentSafeAreaChanged','viewportChanged','fullscreenChanged'])try{tg?.onEvent?.(event,updateInsets)}catch{}
+function updateConnectionLabel(){if(!preview&&tg?.initData){const m=connectionMode(tg);$('#mode-label').textContent=m==='xhr'?'Связь · резерв':m==='compatible'?'Связь · ПК':'Облако';}}
+$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value=connectionMode(tg);$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · версия кабинета 12';$('#connection-status').textContent='';$('#connection-details').hidden=true;connectionDialog.showModal()};
 $('#connection-close').onclick=()=>connectionDialog.close();
 $('#connection-mode').onchange=()=>{configureTransport($('#connection-mode').value);updateConnectionLabel();$('#connection-status').textContent='Проверь связь перед следующим изменением.'};
-$('#connection-test').onclick=async()=>{const b=$('#connection-test');b.disabled=true;$('#connection-status').textContent='Проверяю ответ сервера…';try{records=await list();if(!$('#month').value)$('#month').value=today().slice(0,7);render();tab(location.hash.slice(1));$('#gate').hidden=true;$('#app').hidden=false;$('#header-add').hidden=false;updateConnectionLabel();$('#connection-status').textContent='✓ Связь есть. Получено заказов: '+records.length+'. Режим: '+(connectionMode(tg)==='compatible'?'совместимый':'стандартный')+'.';}catch(e){$('#connection-status').textContent=e.message}finally{b.disabled=false}};
+$('#connection-test').onclick=async()=>{
+ const b=$('#connection-test'),out=$('#connection-details'),select=$('#connection-mode');b.disabled=true;select.disabled=true;out.hidden=true;$('#connection-status').textContent='Проверяю три способа соединения…';
+ try{const checks=await diagnoseTransport(tg);out.textContent=checks.map(x=>transportLabel(x.mode)+': '+x.label).join('\n');out.hidden=false;
+  const current=connectionMode(tg),working=checks.find(x=>x.mode===current&&x.ok)??checks.find(x=>x.ok);
+  if(!working){$('#connection-status').textContent='Ни один способ не подтвердил соединение. Пришли скриншот этой диагностики.';return;}
+  configureTransport(working.mode);select.value=working.mode;records=await list();if(!$('#month').value)$('#month').value=today().slice(0,7);render();tab(location.hash.slice(1));$('#gate').hidden=true;$('#app').hidden=false;$('#header-add').hidden=false;updateConnectionLabel();$('#connection-status').textContent='✓ Связь есть. Получено заказов: '+records.length+'. Режим: '+transportLabel(connectionMode(tg))+'.';
+ }catch(e){$('#connection-status').textContent=e.message}finally{b.disabled=false;select.disabled=false}
+};
 async function init(){
  if(!preview&&!tg?.initData){$('#gate').textContent='Открой кабинет кнопкой меню бота в Telegram. В обычном браузере заказы недоступны.';return;}
  if(preview){$('#mode-label').textContent='Превью · этот браузер';}else{tg.ready();tg.expand();$('#mode-label').disabled=false;updateConnectionLabel();}
