@@ -68,3 +68,35 @@ test('Calendar starts Monday and keeps month edges; quick payments are cumulativ
  assert.throws(()=>quickChange(v,{type:'pay',received:69001}));
  assert.throws(()=>readBackup({app:'takto-orders',version:1,orders:[v,v]}));
 });
+
+test('Extended orders preserve contacts and material estimates; legacy clients cannot erase them',async()=>{
+ const {estimateCost,estimateProfit,estimateSummary,orderNumber,receiptData,expenseRows}=await import('../public/model.mjs');
+ const {receiptLines}=await import('../public/receipt.mjs');
+ const enhanced=order({...v,phone:'+998 90 000 00 00',address:'Тестовый адрес',expenses:[
+  {name:'Бумага',qty:12,unit:'лист',unitPrice:300},{name:'Плёнка',qty:0.25,unit:'м',unitPrice:16000},{name:'Упаковка',qty:1,unit:'шт',unitPrice:12000}
+ ]});
+ assert.equal(orderNumber(id),'TK-12345678-9ABC');
+ assert.equal(estimateCost(enhanced),19600);assert.equal(estimateProfit(enhanced),99400);
+ assert.equal(estimateCost(v),null);assert.deepEqual(estimateSummary([enhanced,{...v,id:'22345678-1234-1234-1234-123456789abc'}],'2026-12'),{cost:19600,profit:99400,count:1,missing:1});
+ assert.throws(()=>expenseRows([{name:'x',qty:-1,unit:'шт',unitPrice:0}]));
+ assert.throws(()=>expenseRows([{name:'x',qty:1,unit:'шт',unitPrice:1.5}]));
+ assert.throws(()=>expenseRows(Array(26).fill({name:'x',qty:1,unit:'шт',unitPrice:1})));
+ const receipt=JSON.stringify(receiptLines(enhanced));for(const forbidden of [enhanced.phone,enhanced.address,'Плёнка','19600','99400'])assert.ok(!receipt.includes(forbidden));assert.ok(receipt.includes('НЕ ФИСКАЛЬНЫЙ ЧЕК'));assert.equal(receiptData(enhanced).balance,69000);
+ assert.deepEqual(readBackup({app:'takto-orders',version:1,orders:[enhanced]}),[enhanced]);
+ const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../migrations/0001_orders.sql',import.meta.url),'utf8'));
+ const DB={prepare(sql){const q=db.prepare(sql);return {bind(...p){return {all(){return {results:q.all(...p)}},run(){return q.run(...p)},first(){return q.get(...p)}}}}}};
+ const env={DB,TAKTO_ALLOWED_IDS:'101,202'},a=createHandler(async s=>s||null);
+ const req=(method,path,user,body)=>a.fetch(new Request('https://example.test/api/orders'+path,{method,headers:{Authorization:'tma '+user,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}),env);
+ assert.equal((await req('PUT','/'+id,'101',v)).status,200);
+ assert.equal((await req('PUT','/'+id,'101',{...enhanced,expected:JSON.stringify(order(v))})).status,200);
+ let persisted=(await (await req('GET','','101')).json()).orders[0];assert.deepEqual(persisted,enhanced);
+ assert.equal((await req('PUT','/'+id,'101',{...enhanced,expected:JSON.stringify(order(v))})).status,409);
+ assert.equal((await req('PUT','/'+id,'101',{...v,status:'progress'})).status,200);
+ persisted=(await (await req('GET','','101')).json()).orders[0];assert.deepEqual(persisted.expenses,enhanced.expenses);assert.equal(persisted.phone,enhanced.phone);assert.equal(persisted.address,enhanced.address);
+ assert.equal((await req('PATCH','/'+id,'101',{type:'pay',received:1000,expected:JSON.stringify(persisted)})).status,200);
+ persisted=(await (await req('GET','','101')).json()).orders[0];assert.equal(persisted.paid,51000);assert.equal(estimateCost(persisted),19600);
+ assert.deepEqual((await (await req('GET','','202')).json()).orders,[]);
+ const backup={app:'takto-orders',version:1,orders:[enhanced]};
+ assert.equal((await req('POST','','202',backup)).status,200);
+ assert.deepEqual((await (await req('GET','','202')).json()).orders,[enhanced]);db.close();
+});

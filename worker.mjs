@@ -50,7 +50,7 @@ export function createHandler(verify=tgUser){
   }
   if(req.method==='PATCH'&&id){
    if(req.headers.get('Origin')&&req.headers.get('Origin')!==u.origin)return json({error:'Запрос отклонён.'},403);
-   let patch;try{const raw=await req.text();if(raw.length>10000)return json({error:'Запрос слишком длинный.'},413);patch=JSON.parse(raw);}
+   let patch;try{const raw=await req.text();if(raw.length>50000)return json({error:'Запрос слишком длинный.'},413);patch=JSON.parse(raw);}
    catch{return json({error:'Некорректная операция.'},400);}
    if(!patch||typeof patch.expected!=='string')return json({error:'Некорректная операция.'},400);
    try{
@@ -66,10 +66,22 @@ export function createHandler(verify=tgUser){
   }
   if(req.method==='PUT'&&id){
    if(req.headers.get('Origin')&&req.headers.get('Origin')!==u.origin)return json({error:'Запрос отклонён.'},403);
-   let v;try{if(!req.headers.get('Content-Type')?.includes('application/json'))return json({error:'Неверный формат.'},415);const raw=await req.text();if(raw.length>10000)return json({error:'Заказ слишком длинный.'},413);v=order(JSON.parse(raw));if(v.id!==id)throw Error('Некорректный номер заказа.');}
+   let raw;try{if(!req.headers.get('Content-Type')?.includes('application/json'))return json({error:'Неверный формат.'},415);const str=await req.text();if(str.length>50000)return json({error:'Заказ слишком длинный.'},413);raw=JSON.parse(str);if(!raw||typeof raw!=='object'||raw.id!==id)throw Error('Некорректный номер заказа.');}
    catch(e){return json({error:e instanceof SyntaxError?'Некорректный заказ.':e.message},400);}
-   try{await env.DB.prepare('INSERT INTO orders (owner,id,due,payload) VALUES (?,?,?,?) ON CONFLICT(owner,id) DO UPDATE SET due=excluded.due,payload=excluded.payload').bind(owner,id,v.due,JSON.stringify(v)).run();return json({order:v});}
-   catch{return json({error:'Не удалось сохранить заказ в D1.'},503);}
+   try{
+    const row=await env.DB.prepare('SELECT payload FROM orders WHERE owner=? AND id=?').bind(owner,id).first();
+    let previous=row?JSON.parse(row.payload):null;
+    if(Object.hasOwn(raw,'expected')&&raw.expected!==null&&(!previous||raw.expected!==JSON.stringify(order(previous))))return json({error:'Заказ изменился. Обнови список и открой заново.'},409);
+    if(Object.hasOwn(raw,'expected')&&raw.expected===null&&previous)return json({error:'Такой заказ уже существует. Обнови список.'},409);
+    // An older installed client does not know these fields; never erase them implicitly.
+    if(previous)for(const key of ['phone','address','expenses'])if(!Object.hasOwn(raw,key)&&Object.hasOwn(previous,key))raw[key]=previous[key];
+    let v;try{v=order(raw);}catch(e){return json({error:e.message},400);}
+    let saved;
+    if(row)saved=await env.DB.prepare('UPDATE orders SET due=?,payload=? WHERE owner=? AND id=? AND payload=? RETURNING payload').bind(v.due,JSON.stringify(v),owner,id,row.payload).first();
+    else saved=await env.DB.prepare('INSERT OR IGNORE INTO orders (owner,id,due,payload) VALUES (?,?,?,?) RETURNING payload').bind(owner,id,v.due,JSON.stringify(v)).first();
+    if(!saved)return json({error:'Заказ изменился. Обнови список и открой заново.'},409);
+    return json({order:v});
+   }catch{return json({error:'Не удалось сохранить заказ в D1.'},503);}
   }
   if(req.method==='DELETE'&&id){
    if(req.headers.get('Origin')&&req.headers.get('Origin')!==u.origin)return json({error:'Запрос отклонён.'},403);

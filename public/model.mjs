@@ -4,6 +4,30 @@ export const active=o=>o.status!=='done'&&o.status!=='canceled';
 export const today=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 export function dateOK(s){if(typeof s!=='string'||!/^[2-9]\d{3}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s);return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s;}
 export function offset(s,n){let d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
+export const orderNumber=id=>'TK-'+String(id).replaceAll('-','').slice(0,8).toUpperCase()+'-'+String(id).replaceAll('-','').slice(-4).toUpperCase();
+const maxMoney=100000000000;
+export const lineCost=r=>Math.round(r.qty*r.unitPrice);
+export function expenseRows(rows){
+ if(!Array.isArray(rows)||rows.length>25)throw Error('В смете может быть до 25 расходников.');
+ const result=rows.map(r=>{
+  if(!r||typeof r.name!=='string'||!r.name.trim()||r.name.length>100||typeof r.unit!=='string'||r.unit.length>20)throw Error('Укажи название расходника и единицу.');
+  if(!Number.isFinite(r.qty)||r.qty<=0||r.qty>1000000||Math.abs(r.qty*1000-Math.round(r.qty*1000))>.000001)throw Error('Количество расходника должно быть больше нуля (до 3 знаков после запятой).');
+  if(!Number.isSafeInteger(r.unitPrice)||r.unitPrice<0||r.unitPrice>maxMoney||lineCost(r)>maxMoney)throw Error('Проверь цену расходника.');
+  return {name:r.name.trim(),qty:r.qty,unit:r.unit.trim()||'шт',unitPrice:r.unitPrice};
+ });
+ if(result.reduce((n,r)=>n+lineCost(r),0)>maxMoney)throw Error('Сумма расходников слишком большая.');
+ return result;
+}
+export const estimateCost=o=>Array.isArray(o.expenses)&&o.expenses.length?o.expenses.reduce((n,r)=>n+lineCost(r),0):null;
+export const estimateProfit=o=>estimateCost(o)===null?null:o.amount-estimateCost(o);
+export function estimateSummary(list,month){
+ const eligible=list.filter(o=>o.status!=='canceled'&&(!month||o.ordered.startsWith(month+'-')));
+ const costed=eligible.filter(o=>estimateCost(o)!==null);
+ return {cost:costed.reduce((n,o)=>n+estimateCost(o),0),profit:costed.reduce((n,o)=>n+estimateProfit(o),0),count:costed.length,missing:eligible.length-costed.length};
+}
+export function receiptData(o){
+ return {number:orderNumber(o.id),client:o.client||'Без имени',title:o.title,ordered:o.ordered,due:o.due,amount:o.amount,paid:o.paid,balance:o.amount-o.paid,status:statuses[o.status]};
+}
 export function order(x){
  if(!x||typeof x!=='object'||!idPattern.test(x.id??''))throw Error('Некорректный номер заказа.');
  const clean=(k,n)=>{if(typeof x[k]!=='string'||x[k].length>n)throw Error('Проверь текстовые поля.');return x[k].trim();};
@@ -12,14 +36,20 @@ export function order(x){
  if(!dateOK(x.ordered)||!dateOK(x.due)||x.due<x.ordered)throw Error('Срок не может быть раньше даты заказа.');
  if(![x.amount,x.paid].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=100000000000)||x.paid>x.amount)throw Error('Оплата не может превышать сумму заказа.');
  if(!Object.hasOwn(statuses,x.status))throw Error('Выбери статус.');
- return {id:x.id,title,client,note,ordered:x.ordered,due:x.due,amount:x.amount,paid:x.paid,status:x.status};
+ const result={id:x.id,title,client,note,ordered:x.ordered,due:x.due,amount:x.amount,paid:x.paid,status:x.status};
+ // Legacy records remain byte-compatible until the owner edits them.
+ // Only fields explicitly provided in JSON are included.
+ if(Object.hasOwn(x,'phone'))result.phone=clean('phone',50);
+ if(Object.hasOwn(x,'address'))result.address=clean('address',300);
+ if(Object.hasOwn(x,'expenses'))result.expenses=expenseRows(x.expenses);
+ return result;
 }
 export function summarize(list,month){return list.reduce((s,o)=>{
  if(o.status==='canceled'||(month&&!o.ordered.startsWith(month+'-')))return s;
  return {amount:s.amount+o.amount,paid:s.paid+o.paid,due:s.due+o.amount-o.paid};
 },{amount:0,paid:0,due:0});}
 export const byDue=(a,b)=>a.due.localeCompare(b.due)||a.title.localeCompare(b.title,'ru');
-export function csv(list){const cell=v=>{let s=String(v??'');if(/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};return '\uFEFF'+[['Заказ','Клиент','Дата заказа','Срок','Сумма (UZS)','Оплачено (UZS)','Статус','Заметка'],...list.map(o=>[o.title,o.client,o.ordered,o.due,o.amount,o.paid,statuses[o.status],o.note])].map(r=>r.map(cell).join(';')).join('\r\n');}
+export function csv(list){const cell=v=>{let s=String(v??'');if(/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};return '\uFEFF'+[['Номер','Заказ','Клиент','Телефон','Адрес','Дата заказа','Срок','Сумма (UZS)','Оплачено (UZS)','Остаток (UZS)','Смета (UZS)','Прибыль по смете (UZS)','Расходники','Статус','Заметка'],...list.map(o=>[orderNumber(o.id),o.title,o.client,o.phone??'',o.address??'',o.ordered,o.due,o.amount,o.paid,o.amount-o.paid,estimateCost(o)??'',estimateProfit(o)??'',(o.expenses??[]).map(r=>r.name+' × '+r.qty+' '+r.unit+' × '+r.unitPrice+' = '+lineCost(r)).join(' | '),statuses[o.status],o.note])].map(r=>r.map(cell).join(';')).join('\r\n');}
 
 export const forward=Object.freeze({new:'progress',progress:'ready',ready:'done'});
 export function quickChange(o,p){

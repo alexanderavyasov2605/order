@@ -1,11 +1,12 @@
-import {statuses,today,offset,active,byDue,order,summarize,csv,forward,quickChange,gridFor,readBackup} from './model.mjs';
+import {statuses,today,offset,active,byDue,order,summarize,csv,forward,quickChange,gridFor,readBackup,orderNumber,expenseRows,lineCost,estimateCost,estimateProfit,estimateSummary} from './model.mjs?v=3';
+import {drawReceipt} from './receipt.mjs?v=3';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], E=(tag,t,cls)=>{let e=document.createElement(tag);if(t!==null)e.textContent=t;if(cls)e.className=cls;return e;};
 const preview=document.body.dataset.mode==='preview', key='takto-orders-preview-v1';
 const tg=window.Telegram?.WebApp;const d=$('#editor'), form=$('#form');let records=[],editId=null,clock=today(),timer,busy=false,quickBusy=false,calMonth=clock.slice(0,7),calDay=clock,payId=null;
 const money=n=>new Intl.NumberFormat('ru-RU').format(n)+' сум';
 const date=s=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(s));
 const list=async(method='GET',data,id)=>{
- if(preview){const map=new Map(JSON.parse(localStorage.getItem(key)||'[]').map(x=>[x.id,x]));if(method==='GET')return [...map.values()];if(method==='DELETE')map.delete(id);else if(method==='PATCH'){const prev=map.get(id);if(!prev||data.expected!==JSON.stringify(prev))throw Error('Заказ изменился. Обнови страницу.');data=quickChange(prev,data);map.set(id,data);}else if(method==='POST'){for(const x of readBackup(data))if(!map.has(x.id))map.set(x.id,x);data=[...map.values()];}else map.set(data.id,data);localStorage.setItem(key,JSON.stringify([...map.values()]));return data;}
+ if(preview){const map=new Map(JSON.parse(localStorage.getItem(key)||'[]').map(x=>[x.id,x]));if(method==='GET')return [...map.values()];if(method==='DELETE')map.delete(id);else if(method==='PATCH'){const prev=map.get(id);if(!prev||data.expected!==JSON.stringify(prev))throw Error('Заказ изменился. Обнови страницу.');data=quickChange(prev,data);map.set(id,data);}else if(method==='POST'){for(const x of readBackup(data))if(!map.has(x.id))map.set(x.id,x);data=[...map.values()];}else{const previous=map.get(id);if(Object.hasOwn(data,'expected')&&(data.expected===null?!!previous:!previous||JSON.stringify(order(previous))!==data.expected))throw Error('Заказ изменился. Обнови страницу.');data=order(data);map.set(data.id,data);}localStorage.setItem(key,JSON.stringify([...map.values()]));return data;}
  let r;try{r=await fetch('/api/orders'+(id?'/'+id:''),{method,headers:{Authorization:'tma '+(tg?.initData||''),'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store'});}catch{throw Error('Нет связи. Попробуй ещё раз.');}
  let j;try{j=await r.json();}catch{throw Error('Не удалось получить ответ сервера.');}
  if(!r.ok)throw Error(j.error||'Не удалось сохранить заказ.');return j.orders??j.order;
@@ -25,12 +26,12 @@ function fill(selector,arr,empty){const node=$(selector);if(!arr.length){node.re
   const b=E('button',null,'row'), left=E('span',null), right=E('span',null,'right');
   const late=active(o)&&o.due<clock;
   const until=o.due===clock?'Сегодня':o.due===offset(clock,1)?'Завтра':date(o.due);
-  const leftSub=(o.client?o.client+' · ':'')+'Заказ '+date(o.ordered)+' · Срок '+until;
-  left.append(E('strong',o.title),E('small',leftSub));right.append(E('small',money(selector==='#outstanding'?o.amount-o.paid:o.amount)),E('span',late?'Просрочен':statuses[o.status],'pill'+(late?' over':'')));
+  const leftSub=orderNumber(o.id)+' · '+(o.client?o.client+' · ':'')+date(o.ordered)+' · Срок '+until;
+  left.append(E('strong',o.title),E('small',leftSub));if(estimateCost(o)!==null&&selector==='#order-list')left.append(E('small','Смета '+money(estimateCost(o))+' · прибыль '+money(estimateProfit(o))));right.append(E('small',money(selector==='#outstanding'?o.amount-o.paid:o.amount)),E('span',late?'Просрочен':statuses[o.status],'pill'+(late?' over':'')));
   b.type='button';b.append(left,right);b.addEventListener('click',()=>open(o));const wrap=E('div',null,'row-wrap'), controls=E('div',null,'quick');wrap.append(b);
   if(forward[o.status]&&selector!=='#outstanding'){const title={new:'В работу',progress:'Готово',ready:'Выдан'}[o.status];controls.append(action(title,async ev=>{const button=ev.currentTarget;button.disabled=true;try{await quick(o,{type:'advance'});toast('Статус обновлён');}catch(err){toast(err.message);}finally{button.disabled=false;}},'status-go'));}
   if(o.status!=='canceled'&&o.paid<o.amount)controls.append(action('+ Оплата',()=>openPay(o)));
-  if(controls.childElementCount)wrap.append(controls);return wrap;
+  if(selector==='#order-list'||selector==='#urgent'||selector==='#day-list')controls.append(action('Чек',()=>showReceipt(o)));if(controls.childElementCount)wrap.append(controls);return wrap;
  }));
 }
 function render(){
@@ -41,10 +42,11 @@ function render(){
  fill('#soon',opened.filter(x=>x.due>clock&&x.due<=offset(clock,7)),'Пока нет заказов на следующие 7 дней.');
  renderCal(opened);
  let f=$('#filter').value,q=$('#search').value.trim().toLocaleLowerCase('ru');
- fill('#order-list',[...records].sort(byDue).filter(o=>(f==='all'||(f==='open'?active(o):o.status===f))&&[o.title,o.client,o.note].join(' ').toLocaleLowerCase('ru').includes(q)),'Нет заказов по этому фильтру.');
+ fill('#order-list',[...records].sort(byDue).filter(o=>(f==='all'||(f==='open'?active(o):o.status===f))&&[orderNumber(o.id),o.title,o.client,o.phone,o.address,o.note].join(' ').toLocaleLowerCase('ru').includes(q)),'Нет заказов по этому фильтру.');
  let month=$('#month').value;
  const sums=summarize(records,month);
  $('#totals').replaceChildren(metric('Сумма заказов',money(sums.amount)),metric('Уже оплачено',money(sums.paid)),metric('Осталось получить',money(sums.due)));
+ const est=estimateSummary(records,month);$('#estimate-totals').replaceChildren(metric('Расходники по смете',est.count?money(est.cost):'—'),metric('Прибыль по смете',est.count?money(est.profit):'—',est.profit<0?'over':''));$('#estimate-coverage').textContent='Смета внесена: '+est.count+' · без сметы: '+est.missing+'. Прибыль только по заказам со сметой, без неучтённых расходов.';
  const bar=E('div',null,'bar'), i=E('i',null), pct=sums.amount?Math.round(100*sums.paid/sums.amount):0; i.style.width=pct+'%';bar.setAttribute('aria-label','Оплачено '+pct+'%');bar.append(i);$('#bar').replaceChildren(bar,E('span','Оплачено '+pct+'%','muted'));
  fill('#outstanding',records.filter(o=>o.status!=='canceled'&&o.paid<o.amount&&(!month||o.ordered.startsWith(month+'-'))).sort(byDue),'Неоплаченных заказов нет.');
 }
@@ -79,17 +81,62 @@ pf.onsubmit=async e=>{e.preventDefault();if(quickBusy)return;const o=records.fin
  try{await quick(o,{type:'pay',received:Number(pf.elements.received.value)});payDialog.close();toast('Оплата записана');}
  catch(e){$('#payment-error').textContent=e.message;}finally{$('#payment-save').disabled=false;}
 };
-function open(o,due=clock,copy=false){
- editId=copy?null:o?.id??null; const v=copy?{...o,ordered:clock,due:clock,paid:0,status:'new'}:o??{title:'',client:'',note:'',ordered:clock,due,amount:'',paid:0,status:'new'};
- for(const k of Object.keys(v)){if(form.elements.namedItem(k))form.elements[k].value=v[k];}
- $('#editor-title').textContent=editId?'Редактировать заказ':'Новый заказ';$('#remove').hidden=!editId;$('#duplicate').hidden=!editId;$('#form-error').textContent='';d.showModal();
+let editExpected=null,draftId=null,receiptOrder=null,receiptResult=null,receiptBlob=null,receiptGeneration=0;
+const receiptDialog=$('#receipt-dialog');
+function expenseInput(label,type,value,cls,extra={}){
+ const wrap=E('label',label);const input=E('input',null,cls);input.type=type;input.value=value??'';for(const [k,v] of Object.entries(extra))input.setAttribute(k,v);wrap.append(input);input.addEventListener('input',updateEstimate);return wrap;
 }
-function busyState(v){busy=v;for(const el of ['#save','#close','#remove','#duplicate'])$(el).disabled=v;}
+function addExpense(r={name:'',qty:1,unit:'шт',unitPrice:''}){
+ const root=$('#expense-rows');if(root.childElementCount>=25){toast('До 25 расходников в заказе');return}
+ const row=E('div',null,'expense-row'),top=E('div',null,'expense-top'),fields=E('div',null,'expense-fields'),remove=E('button','×','danger'),total=E('div','—','expense-total');
+ remove.type='button';remove.setAttribute('aria-label','Удалить расходник');remove.onclick=()=>{row.remove();updateEstimate()};
+ top.append(expenseInput('Расходник','text',r.name,'exp-name',{required:'required',maxlength:'100',list:'expense-suggestions',placeholder:'Бумага, чернила…'}),remove);
+ fields.append(expenseInput('Кол-во','number',r.qty,'exp-qty',{required:'required',min:'0.001',max:'1000000',step:'0.001',inputmode:'decimal'}),expenseInput('Ед.','text',r.unit,'exp-unit',{maxlength:'20',placeholder:'шт'}),expenseInput('Цена, сум','number',r.unitPrice,'exp-price',{required:'required',min:'0',max:'100000000000',step:'1',inputmode:'numeric'}));
+ row.append(top,fields,total);root.append(row);updateEstimate();
+}
+function readExpenses(){
+ return $$('.expense-row').map(r=>({name:r.querySelector('.exp-name').value,qty:Number(r.querySelector('.exp-qty').value),unit:r.querySelector('.exp-unit').value,unitPrice:Number(r.querySelector('.exp-price').value)}));
+}
+function updateEstimate(){
+ const rows=$$('.expense-row');$('#expense-empty').hidden=rows.length>0;let valid=rows.length>0,cost=0;
+ rows.forEach(r=>{const q=r.querySelector('.exp-qty').value,p=r.querySelector('.exp-price').value,n=r.querySelector('.exp-name').value.trim();const line={qty:Number(q),unitPrice:Number(p)};const ok=!!n&&q!==''&&p!==''&&line.qty>0&&line.unitPrice>=0&&Number.isSafeInteger(line.unitPrice)&&Number.isFinite(line.qty);valid=valid&&ok;if(ok){const sum=lineCost(line);cost+=sum;r.querySelector('.expense-total').textContent=money(sum)}else r.querySelector('.expense-total').textContent='—';});
+ const hasAmount=form.elements.amount.value!=='',amount=Number(form.elements.amount.value),paid=Number(form.elements.paid.value);$('#cost-preview').textContent=valid?money(cost):'—';$('#profit-preview').textContent=valid&&hasAmount?money(amount-cost):'—';$('#profit-preview').classList.toggle('negative',valid&&hasAmount&&amount-cost<0);$('#balance-preview').textContent=hasAmount&&paid<=amount?money(amount-paid):'—';
+}
+$('#add-expense').onclick=()=>{addExpense();$('#expense-rows .expense-row:last-child .exp-name')?.focus();};form.elements.amount.addEventListener('input',updateEstimate);form.elements.paid.addEventListener('input',updateEstimate);
+function renderReceipt(){
+ if(!receiptOrder)return;
+ const generation=++receiptGeneration;receiptBlob=null;
+ receiptResult=drawReceipt(receiptOrder,$('#receipt-width').value);
+ const canvas=receiptResult.canvas;$('#receipt-preview').replaceChildren(canvas);
+ $('#receipt-hint').textContent='PNG '+canvas.width+' px · ширина печати '+receiptResult.printMm+' мм. В приложении принтера выбери рулон '+receiptResult.paperMm+' мм.';
+ $('#receipt-download').disabled=true;$('#receipt-share').hidden=true;$('#receipt-error').textContent='';
+ canvas.toBlob(blob=>{if(generation!==receiptGeneration)return;receiptBlob=blob;$('#receipt-download').disabled=!blob;$('#receipt-share').hidden=!(blob&&navigator.canShare?.({files:[new File([blob],orderNumber(receiptOrder.id)+'.png',{type:'image/png'})]}));},'image/png');
+}
+function showReceipt(o){receiptOrder=o;try{$('#receipt-width').value=localStorage.getItem('takto-receipt-width')==='80'?'80':'58'}catch{}renderReceipt();if(!receiptDialog.open)receiptDialog.showModal();}
+$('#receipt-width').onchange=()=>{try{localStorage.setItem('takto-receipt-width',$('#receipt-width').value)}catch{}renderReceipt();};
+$('#receipt-close').onclick=()=>receiptDialog.close();
+$('#receipt-download').onclick=()=>{if(!receiptBlob)return;const url=URL.createObjectURL(receiptBlob),a=E('a',null);a.href=url;a.download=orderNumber(receiptOrder.id)+'.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);};
+$('#receipt-share').onclick=async()=>{if(!receiptBlob)return;try{await navigator.share({files:[new File([receiptBlob],orderNumber(receiptOrder.id)+'.png',{type:'image/png'})]})}catch(e){if(e.name!=='AbortError')$('#receipt-error').textContent='Не получилось поделиться. Используй PNG.'}};
+$('#receipt-print').onclick=()=>{
+ if(!receiptResult)return;const {canvas,printMm,paperMm,heightMm}=receiptResult;
+ $('#receipt-print-img').src=canvas.toDataURL('image/png');$('#receipt-print-img').style.width=printMm+'mm';
+ $('#receipt-page-style').textContent='@page { size: '+paperMm+'mm '+Math.ceil(heightMm+4)+'mm; margin: 0; }';
+ document.body.classList.add('print-receipt');try{window.print()}catch{$('#receipt-error').textContent='Печать недоступна. Скачай PNG и открой в приложении принтера.';document.body.classList.remove('print-receipt')}
+};
+window.addEventListener('afterprint',()=>document.body.classList.remove('print-receipt'));
+function open(o,due=clock,copy=false){
+ form.reset();editId=copy?null:o?.id??null;draftId=editId??crypto.randomUUID();editExpected=editId?JSON.stringify(order(o)):null;
+ const v=copy?{...o,ordered:clock,due:clock,paid:0,status:'new'}:o??{title:'',client:'',phone:'',address:'',note:'',ordered:clock,due,amount:'',paid:0,status:'new'};
+ for(const k of Object.keys(v)){if(form.elements.namedItem(k))form.elements[k].value=v[k];}
+ $('#expense-rows').replaceChildren();for(const r of v.expenses??[])addExpense(r);updateEstimate();
+ $('#order-number').textContent=orderNumber(draftId);$('#editor-title').textContent=editId?'Редактировать заказ':'Новый заказ';$('#remove').hidden=!editId;$('#duplicate').hidden=!editId;$('#form-error').textContent='';d.showModal();
+}
+function busyState(v){busy=v;for(const el of ['#save','#save-receipt','#close','#remove','#duplicate','#add-expense'])$(el).disabled=v;}
 d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
 $('#close').onclick=()=>d.close();$('#duplicate').onclick=()=>{const o=records.find(x=>x.id===editId);if(o){d.close();open(o,clock,true);}};$$('[data-new]').forEach(b=>b.onclick=()=>open());
 form.onsubmit=async e=>{e.preventDefault();if(busy)return;$('#form-error').textContent='';busyState(true);
- try{const fields=Object.fromEntries(new FormData(form));const v=order({...fields,id:editId??crypto.randomUUID(),amount:Number(fields.amount),paid:Number(fields.paid)});
- const saved=await list('PUT',v,v.id);records=records.filter(x=>x.id!==saved.id).concat(saved);d.close();render();toast('Заказ сохранён');}
+ try{const fields=Object.fromEntries(new FormData(form));const v=order({...fields,id:draftId,amount:Number(fields.amount),paid:Number(fields.paid),expenses:expenseRows(readExpenses())});
+ const saved=await list('PUT',{...v,expected:editExpected},v.id);records=records.filter(x=>x.id!==saved.id).concat(saved);d.close();render();toast('Заказ сохранён');if(e.submitter?.id==='save-receipt')showReceipt(saved);}
  catch(e){$('#form-error').textContent=e.message;}finally{busyState(false);}
 };
 $('#remove').onclick=async()=>{if(!editId||busy||!confirm('Удалить этот заказ? Отменить удаление нельзя.'))return;busyState(true);
