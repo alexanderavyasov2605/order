@@ -1,3 +1,7 @@
+import {printRoute} from './print-worker.mjs';
+import {recipeRoute} from './recipe-worker.mjs';
+import {cashRoute} from './cash-worker.mjs';
+import {withPayment,undatedPaid} from './public/cash-model.mjs';
 import {stockRoute} from './stock-worker.mjs';
 import {order,idPattern,quickChange,readBackup,isArchived,archiveBatch,archivePattern,archiveIds,groupArchives} from './public/model.mjs';
 const keyHex='e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d';
@@ -31,13 +35,16 @@ export function createHandler(verify=tgUser){
    h.set('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'");
    return new Response(a.body,{status:a.status,headers:h});
   }
-  const path=u.pathname.split('/');if(!['orders','stock'].includes(path[2])||path.length>4||(path.length===4&&!(path[2]==='orders'&&path[3]==='archive')&&!idPattern.test(path[3])))return json({error:'Не найдено.'},404);
+  const path=u.pathname.split('/');if(!['orders','stock','cash','recipes','production','print-batch'].includes(path[2])||path.length>4||(path.length===4&&!(path[2]==='orders'&&path[3]==='archive')&&!idPattern.test(path[3])))return json({error:'Не найдено.'},404);
   const a=req.headers.get('Authorization')??'', owner=await verify(a.startsWith('tma ')?a.slice(4):'',env.TAKTO_BOT_ID);
   if(!owner)return json({error:'Сессия Telegram недействительна. Закрой и заново открой кабинет кнопкой бота.'},401);
   const allow=(env.TAKTO_ALLOWED_IDS??'').split(',').map(x=>x.trim()).filter(x=>numeric.test(x));
   if(!allow.includes(owner))return json({error:'Нет доступа. Твой Telegram ID: '+owner+'. Добавь его в TAKTO_ALLOWED_IDS.'},403);
   const id=path[3];
   if(path[2]==='stock')return stockRoute(req,env,owner,id,json);
+  if(path[2]==='cash')return cashRoute(req,env,owner,id,json);
+  if(path[2]==='print-batch')return printRoute(req,env,owner,id,json);
+  if(['recipes','production'].includes(path[2]))return recipeRoute(req,env,owner,path[2],id,json);
   const visibleSql="SELECT payload FROM orders WHERE owner = ? AND COALESCE(json_extract(payload,'$._archive'),'')='' ORDER BY due,id";
   const visible=async()=>{const rows=await env.DB.prepare(visibleSql).bind(owner).all();return rows.results.map(x=>JSON.parse(x.payload));};
   if(id==='archive'){
@@ -86,7 +93,7 @@ export function createHandler(verify=tgUser){
     const stored=JSON.parse(row.payload);if(isArchived(stored))return json({error:'Заказ в архиве. Сначала восстанови его.'},409);
     const previous=order(stored);
     if(JSON.stringify(previous)!==patch.expected)return json({error:'Заказ изменился. Обнови страницу.'},409);
-    let next;try{next=quickChange(previous,patch);}catch(e){return json({error:e.message},400);}
+    let next;try{if(patch.type==='allocate'){next=withPayment(previous,previous,{date:patch.date,allocate:patch.received});}else{next=quickChange(previous,patch);next=withPayment(previous,next,{date:patch.type==='pay'?patch.date:''});}}catch(e){return json({error:e.message},400);}
     const saved=await env.DB.prepare('UPDATE orders SET payload=? WHERE owner=? AND id=? AND payload=? RETURNING payload').bind(JSON.stringify(next),owner,id,row.payload).first();
     if(!saved)return json({error:'Заказ изменился. Обнови страницу.'},409);
     return json({order:next});
@@ -104,7 +111,7 @@ export function createHandler(verify=tgUser){
     if(Object.hasOwn(raw,'expected')&&raw.expected===null&&previous)return json({error:'Такой заказ уже существует. Обнови список.'},409);
     // An older installed client does not know these fields; never erase them implicitly.
     if(previous)for(const key of ['phone','address','expenses','items'])if(!Object.hasOwn(raw,key)&&Object.hasOwn(previous,key))raw[key]=previous[key];
-    let v;try{v=order(raw);}catch(e){return json({error:e.message},400);}
+    let v;try{delete raw.paymentEvents;delete raw.printShares;if(previous?.printShares)raw.printShares=previous.printShares;v=order(raw);v=withPayment(previous,v,{date:raw.paymentDate});}catch(e){return json({error:e.message},400);}
     let saved;
     if(row)saved=await env.DB.prepare('UPDATE orders SET due=?,payload=? WHERE owner=? AND id=? AND payload=? RETURNING payload').bind(v.due,JSON.stringify(v),owner,id,row.payload).first();
     else saved=await env.DB.prepare('INSERT OR IGNORE INTO orders (owner,id,due,payload) VALUES (?,?,?,?) RETURNING payload').bind(owner,id,v.due,JSON.stringify(v)).first();
@@ -114,7 +121,9 @@ export function createHandler(verify=tgUser){
   }
   if(req.method==='DELETE'&&id){
    if(req.headers.get('Origin')&&req.headers.get('Origin')!==u.origin)return json({error:'Запрос отклонён.'},403);
-   try{await env.DB.prepare("DELETE FROM orders WHERE owner = ? AND id = ? AND COALESCE(json_extract(payload,'$._archive'),'')=''").bind(owner,id).run();return json({ok:true});}
+   try{const existing=await env.DB.prepare('SELECT payload FROM orders WHERE owner=? AND id=?').bind(owner,id).first();
+    if(existing){const v=JSON.parse(existing.payload);if(!isArchived(v)&&(v.paymentEvents?.length||v.printShares?.length))return json({error:'Заказ связан с кассой или складом. Сохрани историю: перенеси в архив вместо удаления.'},409);}
+    await env.DB.prepare("DELETE FROM orders WHERE owner = ? AND id = ? AND COALESCE(json_extract(payload,'$._archive'),'')='' AND COALESCE(json_array_length(json_extract(payload,'$.paymentEvents')),0)=0 AND COALESCE(json_array_length(json_extract(payload,'$.printShares')),0)=0").bind(owner,id).run();return json({ok:true});}
    catch{return json({error:'Не удалось удалить заказ из D1.'},503);}
   }
   return json({error:'Операция недоступна.'},405);

@@ -1,0 +1,36 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {createHandler} from '../worker.mjs';
+import {withPayment,cashReport,cashToday,undatedPaid} from '../public/cash-model.mjs';
+const id=crypto.randomUUID(),v={id,title:'Kinder',client:'Тест',note:'',ordered:'2026-12-01',due:'2026-12-02',amount:45000,paid:10000,status:'new'};
+test('Cash dates, legacy undated payment, allocation and correction',()=>{
+ const p=withPayment(v,{...v,paid:25000},{date:'2026-12-28',now:'2026-12-28'});
+ assert.equal(p.paymentEvents[0].amount,15000);assert.equal(undatedPaid(p),10000);
+ const a=withPayment(p,p,{date:'2026-12-01',allocate:10000,now:'2026-12-28'});assert.equal(undatedPaid(a),0);assert.equal(a.paid,25000);
+ const c=withPayment(a,{...a,paid:20000},{date:'2026-12-28',now:'2026-12-28'});
+ assert.equal(c.paymentEvents.at(-1).amount,-5000);assert.equal(undatedPaid(c),0);
+ const r=cashReport([c],[{date:'2026-12-28',amount:3000},{date:'2026-12-28',amount:5000,voidedAt:'x'}],'2026-12');
+ assert.equal(r.inflow,25000);assert.equal(r.corrections,-5000);assert.equal(r.outflow,3000);assert.equal(r.net,17000);
+ assert.throws(()=>withPayment(a,a,{date:'2026-12-01',allocate:1,now:'2026-12-28'}));assert.throws(()=>withPayment(v,{...v,paid:11000},{date:'2027-01-01',now:'2026-12-28'}));
+});
+test('Cash API persists dated deltas and owner-isolated expenses; imported history cannot be forged by PUT',async()=>{
+ const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../migrations/0001_orders.sql',import.meta.url),'utf8'));
+ const DB={prepare(sql){const q=db.prepare(sql);return {run(){return q.run()},bind(...p){return {all(){return {results:q.all(...p)}},run(){return q.run(...p)},first(){return q.get(...p)}}}}}};
+ const env={DB,TAKTO_ALLOWED_IDS:'101,202'},a=createHandler(async s=>s||null);
+ const req=(method,path,user,body)=>a.fetch(new Request('https://example.test/api/'+path,{method,headers:{Authorization:user?'tma '+user:'','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}),env);
+ assert.equal((await req('PUT','orders/'+id,'101',v)).status,200);
+ let p=(await (await req('GET','orders','101')).json()).orders[0];assert.equal(undatedPaid(p),10000);
+ let res=await req('PATCH','orders/'+id,'101',{type:'pay',received:15000,date:cashToday(),expected:JSON.stringify(p)});assert.equal(res.status,200);
+ p=(await res.json()).order;assert.equal(p.paymentEvents[0].amount,15000);assert.equal(undatedPaid(p),10000);
+ res=await req('PATCH','orders/'+id,'101',{type:'allocate',received:10000,date:'2026-12-01',expected:JSON.stringify(p)});assert.equal(res.status,200);
+ p=(await res.json()).order;assert.equal(undatedPaid(p),0);
+ res=await req('PUT','orders/'+id,'101',{...p,paymentEvents:[],expected:JSON.stringify(p)});assert.equal(res.status,200);assert.equal((await res.json()).order.paymentEvents.length,2);
+ const e={id:crypto.randomUUID(),date:cashToday(),category:'Закупка материалов',note:'Бумага',amount:30000};
+ assert.equal((await req('GET','cash','')).status,401);assert.equal((await req('PUT','cash/'+e.id,'101',e)).status,200);
+ assert.equal((await req('PUT','cash/'+e.id,'101',e)).status,200);assert.deepEqual((await (await req('GET','cash','202')).json()).expenses,[]);
+ assert.equal((await req('PATCH','cash/'+e.id,'202')).status,404);assert.equal((await req('PATCH','cash/'+e.id,'101')).status,200);
+ const expenses=(await (await req('GET','cash','101')).json()).expenses;assert.equal(expenses.length,1);assert.ok(expenses[0].voidedAt);
+ db.close();
+});

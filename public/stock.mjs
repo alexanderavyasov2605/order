@@ -1,5 +1,5 @@
 import {categories,units,stockStats,stockChange} from './stock-model.mjs?v=7';
-export function initStock({preview,tg,toast,money,addExpense,download}){
+export function initStock({preview,tg,toast,money,addExpense,download,onUpdate=()=>{}}){
  const $=s=>document.querySelector(s),E=(tag,t,cls)=>{const e=document.createElement(tag);if(t!==null)e.textContent=t;if(cls)e.className=cls;return e;};
  const form=$('#stock-form'),dialog=$('#stock-dialog'),key='takto-stock-preview-v7';let items=[],loaded=false,loading=false,busy=false,lowOnly=false,historyLimit=12,selected=null,mode='create',opId=null,newId=null;
  const qty=x=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3}).format(x);
@@ -55,7 +55,7 @@ export function initStock({preview,tg,toast,money,addExpense,download}){
  form.elements.qty.addEventListener('input',updatePreview);
  form.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;$('#stock-save').disabled=true;$('#stock-close').disabled=true;$('#stock-form-error').textContent='';
   const data={type:mode,id:newId,opId,expected:selected?.revision??null,name:form.elements.name.value,category:form.elements.category.value,unit:form.elements.unit.value,minimum:Number(form.elements.minimum.value),unitPrice:form.elements.unitPrice.value===''?null:Number(form.elements.unitPrice.value),qty:Number(form.elements.qty.value),note:form.elements.note.value};
-  try{const saved=await request(data);items=items.filter(i=>i.id!==saved.id).concat(saved);dialog.close();render();toast('Склад обновлён',true)}
+  try{const saved=await request(data);items=items.filter(i=>i.id!==saved.id).concat(saved);dialog.close();render();toast('Склад обновлён',true);onUpdate()}
   catch(e){$('#stock-form-error').textContent=e.message||'Не удалось сохранить.'}
   finally{busy=false;$('#stock-save').disabled=false;$('#stock-close').disabled=false}
  };

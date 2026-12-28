@@ -1,3 +1,5 @@
+import {printSharesOf,allocatedEstimate} from './print-model.mjs';
+import {paymentEventsOf} from './cash-model.mjs';
 export const statuses={new:'Принят',progress:'В работе',ready:'Готов',done:'Выдан',canceled:'Отменён'};
 export const idPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 export const active=o=>o.status!=='done'&&o.status!=='canceled';
@@ -36,7 +38,7 @@ export function expenseRows(rows){
  if(result.reduce((n,r)=>n+lineCost(r),0)>maxMoney)throw Error('Сумма расходников слишком большая.');
  return result;
 }
-export const estimateCost=o=>Array.isArray(o.expenses)&&o.expenses.length?o.expenses.reduce((n,r)=>n+lineCost(r),0):null;
+export const estimateCost=allocatedEstimate;
 export const estimateProfit=o=>estimateCost(o)===null?null:o.amount-estimateCost(o);
 export function estimateSummary(list,month){
  const eligible=list.filter(o=>o.status!=='canceled'&&(!month||o.ordered.startsWith(month+'-')));
@@ -63,6 +65,8 @@ export function order(x){
  if(Object.hasOwn(x,'address'))result.address=clean('address',300);
  if(Object.hasOwn(x,'expenses'))result.expenses=expenseRows(x.expenses);
  if(items)result.items=items;
+ if(Object.hasOwn(x,'paymentEvents'))result.paymentEvents=paymentEventsOf(x.paymentEvents,x.paid);
+ if(Object.hasOwn(x,'printShares'))result.printShares=printSharesOf(x.printShares);
  return result;
 }
 export function summarize(list,month){return list.reduce((s,o)=>{
