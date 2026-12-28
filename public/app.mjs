@@ -31,7 +31,7 @@ const list=async(method='GET',data,id)=>{
 function haptic(kind='light'){try{if(preview)return;if(kind==='success')tg?.HapticFeedback?.notificationOccurred('success');else tg?.HapticFeedback?.impactOccurred('light')}catch{}}
 function toast(t,success=false){const e=$('#toast');if(success)haptic('success');e.textContent=success?'✓ '+t:t;e.hidden=false;e.classList.remove('toast-in');void e.offsetWidth;e.classList.add('toast-in');clearTimeout(timer);timer=setTimeout(()=>e.hidden=true,2300);}
 function metric(label,value,cls='',onClick=null){const e=E(onClick?'button':'div',null,'metric '+cls+(onClick?' metric-action':''));e.append(E('span',label),E('strong',String(value)));if(onClick){e.type='button';e.onclick=onClick}return e;}
-function showOrders(filter='all'){haptic();$('#filter').value=filter;$('#search').value='';render();if(location.hash!=='#orders')location.hash='#orders';else tab('orders');}
+function showOrders(filter='all'){haptic();$('#filter').value=filter;$('#search').value='';render();navigateTab('orders');}
 function matchesFilter(o,f){return f==='all'||(f==='open'?active(o):f==='today'?active(o)&&o.due===clock:f==='late'?active(o)&&o.due<clock:f==='week'?active(o)&&o.due>=clock&&o.due<=offset(clock,7):o.status===f);}
 
 function action(label, fn, extra=''){const b=E('button',label,'light '+extra);b.type='button';b.onclick=fn;return b;}
@@ -248,9 +248,25 @@ const printBatch=initPrintBatch({preview,tg,getOrders:()=>records,money,toast,re
 const cash=initCash({preview,tg,getOrders:()=>records,money,orderNumber,onAllocate:o=>openPay(o,'allocate'),onOrder:id=>{const o=records.find(o=>o.id===id);if(o)open(o)},toast,download});
 $('#archive-one').onclick=async()=>{if(!editId||busy||!confirm('Убрать заказ в архив? Оплаты и затраты останутся в сохранённой записи.'))return;busyState(true);try{const r=await list('POST',{ids:[editId]},'archive');records=r.orders;d.close();render();toast('Заказ в архиве',true)}catch(e){$('#form-error').textContent=e.message}finally{busyState(false)}};
 let previousTab=null;const tabScroll=new Map();
-function tab(which){if(!['home','orders','calendar','stock','money','conveyor','insights'].includes(which))which='home';if(which==='money'){loadArchives();cash.load();}if(which==='stock'){stock.load();recipes.load();printBatch.load();procurement.load();}if(which==='conveyor')conveyor.render();if(which==='insights')insights.render();if(previousTab&&previousTab!==which)tabScroll.set(previousTab,window.scrollY);$$('[data-tab]').forEach(b=>b.dataset.tab===which?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(['calendar','insights'].includes(which))$('#nav-more').setAttribute('aria-current','page');else $('#nav-more').removeAttribute('aria-current');$$('.page').forEach(p=>p.hidden=p.id!==which);if(previousTab!==which){previousTab=which;window.scrollTo(0,tabScroll.get(which)||0);const page=document.getElementById(which);page.classList.remove('page-in');void page.offsetWidth;page.classList.add('page-in')}}
-const navMore=$('#nav-more-dialog');$('#nav-more').onclick=()=>{haptic();navMore.showModal()};$('#nav-more-close').onclick=()=>navMore.close();$('#nav-report').onclick=()=>{navMore.close();report.open()};$('#procurement-jump').onclick=()=>$('#procurement').scrollIntoView({behavior:'smooth',block:'start'});
- $$('[data-tab]').forEach(b=>b.onclick=()=>{if(navMore.open)navMore.close();haptic();const hash='#'+b.dataset.tab;if(location.hash!==hash)location.hash=hash;else tab(b.dataset.tab);});window.addEventListener('hashchange',()=>tab(location.hash.slice(1)));
+const mobileLayout=()=>window.matchMedia('(max-width:620px)').matches;
+function tab(which){
+ if(!['home','orders','calendar','stock','money','conveyor','insights'].includes(which))which='home';
+ const changed=previousTab!==which;
+ if(changed&&previousTab){const prior=document.getElementById(previousTab);tabScroll.set(previousTab,mobileLayout()?prior.scrollTop:window.scrollY);}
+ if(which==='money'){loadArchives();cash.load();}if(which==='stock'){stock.load();recipes.load();printBatch.load();procurement.load();}if(which==='conveyor')conveyor.render();if(which==='insights')insights.render();
+ $$('[data-tab]').forEach(b=>b.dataset.tab===which?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+ if(['calendar','insights'].includes(which))$('#nav-more').setAttribute('aria-current','page');else $('#nav-more').removeAttribute('aria-current');
+ $$('.page').forEach(p=>p.hidden=p.id!==which);
+ if(changed){previousTab=which;const y=tabScroll.get(which)||0;if(mobileLayout())document.getElementById(which).scrollTop=y;else window.scrollTo(0,y);}
+}
+function navigateTab(which){
+ // Changing location.hash triggers native anchor scrolling. History API keeps the fixed chrome still.
+ const hash='#'+which;if(location.hash!==hash){try{history.pushState(null,'',hash)}catch{location.hash=hash;}}
+ tab(which);
+}
+try{history.scrollRestoration='manual'}catch{}
+const navMore=$('#nav-more-dialog');$('#nav-more').onclick=()=>{haptic();navMore.showModal()};$('#nav-more-close').onclick=()=>navMore.close();$('#nav-report').onclick=()=>{navMore.close();report.open()};$('#procurement-jump').onclick=()=>$('#procurement').scrollIntoView({behavior:'auto',block:'start'});
+$$('[data-tab]').forEach(b=>b.onclick=()=>{if(navMore.open)navMore.close();haptic();navigateTab(b.dataset.tab);});window.addEventListener('hashchange',()=>tab(location.hash.slice(1)));window.addEventListener('popstate',()=>{const next=location.hash.slice(1)||'home';if(next!==previousTab)tab(next)});
 for(const s of ['#filter','#search','#month'])$(s).addEventListener('input',render);
 function download(content,type,name){const blob=new Blob([content],{type}),u=URL.createObjectURL(blob),a=E('a',null);a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500);}
 $('#export').onclick=()=>{download(csv([...records].sort(byDue)),'text/csv;charset=utf-8','TAKTO-orders.csv');toast('CSV со всеми заказами скачан');};
@@ -293,21 +309,35 @@ async function restoreArchive(b){
 }
 $('#archive-reset').onclick=archiveAll;$('#archive-refresh').onclick=loadArchives;
 const connectionDialog=$('#connection-dialog');
-function updateInsets(){
+function updateInsets(event){
+ // Telegram reports an unstable viewport while being dragged/expanded. Ignore those frames.
+ if(event?.isStateStable===false)return;
  const root=document.documentElement;
  const mobile=!preview&&/^(ios|android|android_x)$/i.test(tg?.platform??'');
  root.dataset.tgMobile=String(mobile);
- const inset=(edge)=>Math.max(0,Number(tg?.safeAreaInset?.[edge])||0)+Math.max(0,Number(tg?.contentSafeAreaInset?.[edge])||0);
+ const inset=edge=>Math.max(0,Number(tg?.safeAreaInset?.[edge])||0)+Math.max(0,Number(tg?.contentSafeAreaInset?.[edge])||0);
  root.style.setProperty('--tg-safe-top',inset('top')+'px');
  root.style.setProperty('--tg-safe-bottom',inset('bottom')+'px');
- const h=Math.min(window.innerHeight,window.visualViewport?.height||window.innerHeight,tg?.viewportHeight||window.innerHeight);
- root.style.setProperty('--visible-height',Math.max(180,Math.round(h))+'px');
- root.style.setProperty('--visible-bottom',Math.max(0,Math.round(window.innerHeight-h-(window.visualViewport?.offsetTop||0)))+'px');
+ const full=mobile&&Number(tg?.viewportStableHeight)>0?Number(tg.viewportStableHeight):window.innerHeight;
+ const active=document.activeElement,editing=active&&(active.tagName==='TEXTAREA'||active.tagName==='INPUT'&&!['checkbox','radio','button','submit','date'].includes(active.type)||active.isContentEditable);
+ const visible=window.visualViewport?.height||window.innerHeight;
+ const h=Math.max(160,Math.round(editing?Math.min(full,visible,window.innerHeight):full));
+ root.style.setProperty('--visible-height',h+'px');
+ root.style.setProperty('--visible-bottom',Math.max(0,Math.round(window.innerHeight-h-(editing?(window.visualViewport?.offsetTop||0):0)))+'px');
 }
 updateInsets();window.addEventListener('resize',updateInsets);window.visualViewport?.addEventListener('resize',updateInsets);
+document.addEventListener('focusin',updateInsets);document.addEventListener('focusout',()=>requestAnimationFrame(updateInsets));
 for(const event of ['safeAreaChanged','contentSafeAreaChanged','viewportChanged','fullscreenChanged'])try{tg?.onEvent?.(event,updateInsets)}catch{}
+/* Keep background and modal scroll independent, including when native focus changes. */
+let modalPage=null,modalScroll=0,modalActive=false;
+const dialogObserver=new MutationObserver(()=>{
+ const open=$$('dialog[open]');
+ if(open.length&&!modalActive){modalActive=true;modalPage=previousTab;modalScroll=modalPage&&mobileLayout()?document.getElementById(modalPage).scrollTop:window.scrollY;document.documentElement.classList.add('modal-open');}
+ if(!open.length&&modalActive){modalActive=false;document.documentElement.classList.remove('modal-open');if(modalPage===previousTab&&modalPage){if(mobileLayout())document.getElementById(modalPage).scrollTop=modalScroll;else window.scrollTo(0,modalScroll);}}
+});
+for(const modal of $$('dialog'))dialogObserver.observe(modal,{attributes:true,attributeFilter:['open']});
 function updateConnectionLabel(){if(!preview&&tg?.initData){const m=connectionMode(tg);$('#mode-label').textContent=m==='xhr'?'Связь · резерв':m==='compatible'?'Связь · ПК':'Облако';}}
-$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value=connectionMode(tg);$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · версия кабинета 12';$('#connection-status').textContent='';$('#connection-details').hidden=true;connectionDialog.showModal()};
+$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value=connectionMode(tg);$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · версия кабинета 13';$('#connection-status').textContent='';$('#connection-details').hidden=true;connectionDialog.showModal()};
 $('#connection-close').onclick=()=>connectionDialog.close();
 $('#connection-mode').onchange=()=>{configureTransport($('#connection-mode').value);updateConnectionLabel();$('#connection-status').textContent='Проверь связь перед следующим изменением.'};
 $('#connection-test').onclick=async()=>{
@@ -320,7 +350,7 @@ $('#connection-test').onclick=async()=>{
 };
 async function init(){
  if(!preview&&!tg?.initData){$('#gate').textContent='Открой кабинет кнопкой меню бота в Telegram. В обычном браузере заказы недоступны.';return;}
- if(preview){$('#mode-label').textContent='Превью · этот браузер';}else{tg.ready();tg.expand();$('#mode-label').disabled=false;updateConnectionLabel();}
+ if(preview){$('#mode-label').textContent='Превью · этот браузер';}else{tg.ready();tg.expand();try{if(/^(ios|android|android_x)$/i.test(tg.platform??'')&&typeof tg.disableVerticalSwipes==='function')tg.disableVerticalSwipes()}catch{}$('#mode-label').disabled=false;updateConnectionLabel();}
  try{records=await list();updateConnectionLabel();$('#month').value=clock.slice(0,7);render();tab(location.hash.slice(1));$('#gate').hidden=true;$('#app').hidden=false;$('#header-add').hidden=false;}
  catch(e){$('#gate').textContent=e.message;}
 }

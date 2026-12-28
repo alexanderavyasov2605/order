@@ -190,3 +190,28 @@ button:disabled{opacity:.5;cursor:not-allowed}
 @media screen and (max-width:340px){
  #report-form .actions{grid-template-columns:1fr}
 }
+
+/* v13: a stable app frame, no anchor jumps, and isolated scroll areas. */
+@media screen{
+ html{overscroll-behavior:none;scrollbar-gutter:stable}
+ html.modal-open{overflow:hidden}
+ .page.page-in,.toast.toast-in,dialog[open]{animation:none!important}
+ .primary:active,.light:active,.quick-chip:active,.metric-action:active,.preset-item:active{transform:none!important}
+ dialog[open]{overscroll-behavior:none;scroll-behavior:auto;overflow-x:hidden}
+}
+@media screen and (max-width:620px){
+ html,body{height:100%;width:100%;overflow:hidden;overscroll-behavior:none;scrollbar-gutter:auto}
+ .shell{position:fixed;inset:0 0 auto;display:flex;flex-direction:column;width:100%;max-width:none;height:var(--visible-height);padding:var(--tg-top-reserve) 0 0;overflow:hidden}
+ .shell>.top{flex:none;padding:8px clamp(12px,4vw,22px) 12px;margin:0;border-bottom:1px solid var(--line);background:var(--paper)}
+ #app:not([hidden]){flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+ #app>.page{order:1;flex:1;min-height:0;overflow:auto;overflow-x:hidden;overscroll-behavior:none;-webkit-overflow-scrolling:touch;padding:14px clamp(12px,4vw,22px) 22px;scroll-padding-block-start:14px}
+ #app>.tabs{order:2;position:static;flex:none;left:auto;right:auto;bottom:auto;margin:0;padding-bottom:calc(6px + var(--tg-bottom-reserve))}
+ .shell>footer{display:none}
+ .shell>#gate{margin:14px}
+ html.modal-open #app>.page{overflow:hidden}
+ .shell input:not([type=checkbox]),.shell select,.shell textarea{font-size:16px}
+ dialog[open]{top:auto;bottom:var(--visible-bottom,0px);height:calc(var(--visible-height) - var(--tg-top-reserve) - 8px);max-height:calc(var(--visible-height) - var(--tg-top-reserve) - 8px);overflow-y:auto;-webkit-overflow-scrolling:touch}
+ #payment[open],#nav-more-dialog[open],#copy-dialog[open]{height:min(460px,calc(var(--visible-height) - var(--tg-top-reserve) - 8px))}
+ #connection-dialog[open]{height:min(600px,calc(var(--visible-height) - var(--tg-top-reserve) - 8px))}
+ .toast{z-index:12}
+}
