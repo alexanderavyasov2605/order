@@ -16,13 +16,15 @@ export function recipeCapacities(recipes,stock){
 }
 export function forecastDemand(orders,recipes,stock){
  const byName=new Map(recipes.filter(r=>r.active!==false).map(r=>[recipeKey(r.name),r])),known=new Set(stock.map(s=>s.id)),totals=new Map(),missing=[];
- for(const o of orders.filter(o=>['new','progress'].includes(o.status)&&!o._archive)){
+ const pending=orders.filter(o=>['new','progress'].includes(o.status)&&!o._archive);
+ const paid=pending.filter(o=>Number.isFinite(o.paid)&&o.paid>0);
+ for(const o of paid){
   const covered=new Set((o.printShares??[]).map(s=>s.materialId));
   for(const item of itemsOf(o)){const r=byName.get(recipeKey(item.name));if(!r||!Number.isSafeInteger(item.qty)||item.qty<1){missing.push(item.name);continue}
    for(const l of r.lines??[]){if(covered.has(l.materialId))continue;const q=scale(l.qty);if(!known.has(l.materialId)||q===null||q<=0){missing.push(item.name);continue}const n=(totals.get(l.materialId)??0)+q*item.qty;if(!Number.isSafeInteger(n)){missing.push(item.name);continue}totals.set(l.materialId,n)}
   }
  }
- return {byId:new Map([...totals].map(([id,q])=>[id,units(q)])),missing:[...new Set(missing)]};
+ return {byId:new Map([...totals].map(([id,q])=>[id,units(q)])),missing:[...new Set(missing)],unpaidExcluded:pending.length-paid.length};
 }
 export function shoppingList(stock,recipes=[],orders=[],targets={}){
  const forecast=forecastDemand(orders,recipes,stock),rows=[];
@@ -34,5 +36,5 @@ export function shoppingList(stock,recipes=[],orders=[],targets={}){
   rows.push({id:s.id,name:s.name,unit:s.unit,qty:units(qty),minimum:units(minimum),demand:units(demand),target:units(target),suggested:units(suggested),buy:units(need),unitPrice:price,total:price===null?null:Math.round(units(need)*price),low:qty<=minimum});
  }
  rows.sort((a,b)=>Number(b.low)-Number(a.low)||a.name.localeCompare(b.name,'ru'));
- return {rows,missing:forecast.missing,estimatedTotal:rows.reduce((n,r)=>n+(r.total??0),0),unknownPriceCount:rows.filter(r=>r.buy>0&&r.unitPrice===null).length};
+ return {rows,missing:forecast.missing,unpaidExcluded:forecast.unpaidExcluded,estimatedTotal:rows.reduce((n,r)=>n+(r.total??0),0),unknownPriceCount:rows.filter(r=>r.buy>0&&r.unitPrice===null).length};
 }

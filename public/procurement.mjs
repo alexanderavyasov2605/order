@@ -1,5 +1,5 @@
 import {requestApi} from './transport.mjs?v=12';
-import {arrivalHistory,recipeCapacities,shoppingList} from './procurement-model.mjs?v=10';
+import {arrivalHistory,recipeCapacities,shoppingList} from './procurement-model.mjs?v=19';
 export function initProcurement({preview,tg,getOrders,money,toast}){
  const root=document.querySelector('#procurement'),E=(tag,t,cls)=>{const e=document.createElement(tag);if(t!==null)e.textContent=t;if(cls)e.className=cls;return e},num=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3}).format(n),opt=(v,t)=>{const o=E('option',t);o.value=v;return o},btn=(text,fn,cl='light compact')=>{const b=E('button',text,cl);b.type='button';b.onclick=fn;return b};
  let stock=[],recipes=[],targets=Object.create(null),historyId='',historyLimit=12,requestNo=0,loaded=false;
@@ -12,6 +12,7 @@ export function initProcurement({preview,tg,getOrders,money,toast}){
  const box=(eyebrow,title)=>{const b=E('div',null,'box'),header=E('div',null,'section-head'),head=E('div',null);head.append(E('p',eyebrow,'eyebrow'),E('h2',title));header.append(head);b.append(header);return {b,header}};
  const err=s=>E('p',s,'muted sm');
  function shopping(){const {b,header}=box('ЗАКУПКИ','Что купить'),plan=shoppingList(stock,recipes,getOrders(),targets),purchases=plan.rows.filter(r=>r.buy>0);
+ b.append(E('p','Потребность по заказам только с оплатой или предоплатой. Без оплаты исключено: '+plan.unpaidExcluded+'. Минимальные остатки склада учитываются отдельно.','muted sm'));
   header.append(btn('↻',()=>load()));b.append(err('Цель по умолчанию: максимум из удвоенного минимума и планового расхода + минимума. К покупке = цель − остаток (не меньше 0). Цель можно изменить на этом устройстве; склад не меняется.'));
   const metrics=E('div',null,'metrics estimate-metrics');for(const [label,value] of [['Позиций',purchases.length],['Ориентир бюджета',money(plan.estimatedTotal)]]){const m=E('div',null,'metric');m.append(E('span',label),E('strong',String(value)));metrics.append(m)}b.append(metrics);
   b.append(err('Расчёт по текущим ценам карточек склада. Это список-план, не фактические расходы и не заказ поставщику.'+(plan.unknownPriceCount?' Без цены: '+plan.unknownPriceCount+'.':'')));

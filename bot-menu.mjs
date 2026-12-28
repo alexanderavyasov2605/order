@@ -53,14 +53,15 @@ function classify(name){
  return x;
 }
 export function sweetsShopping(orders){
- const list=opened(orders).filter(o=>o.status!=='ready');
+ const pending=opened(orders).filter(o=>o.status!=='ready');
+ const list=pending.filter(o=>Number.isFinite(o.paid)&&o.paid>0),unpaid=pending.length-list.length;
  const count={k4:0,k8:0,cola:0,alenka:0,barni:0,juice:0,mojito:0},unknown=[];
  for(const o of list)for(const r of rows(o)){
   const x=classify(r.name);
   if(x===null){unknown.push({number:orderNumber(o.id),name:safe(r.name,110),qty:qty(r)});continue}
   for(const [key,n] of Object.entries(x))count[key]=(count[key]??0)+n*qty(r);
  }
- const lines=['TAKTO. | Закупка сладостей','Принятые и в работе: '+list.length+' заказов','Готовые, выданные, отменённые и архив исключены.',''];
+ const lines=['TAKTO. | Закупка сладостей','С оплатой/предоплатой: '+list.length+' заказов','Без оплаты исключено: '+unpaid+'. Готовые, выданные, отменённые и архив исключены.',''];
  for(const k of Object.keys(count))if(k==='k4'||k==='k8'||k==='cola'||count[k])lines.push('• '+labels[k]+': '+count[k]+' шт.');
  if(unknown.length){lines.push('','⚠️ Уточнить состав/размер:');for(const r of unknown.slice(0,25))lines.push('• '+r.number+' · '+r.name+' × '+r.qty);if(unknown.length>25)lines.push('Ещё '+(unknown.length-25)+' в кабинете.')}
  lines.push('','Это потребность по заказам. Из неё вычти то, что уже есть в наличии; остатки могут быть не внесены.');

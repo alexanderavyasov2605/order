@@ -305,3 +305,15 @@ button:disabled{opacity:.5;cursor:not-allowed}
 }
 
 #bot-menu-setup{display:block;width:100%;white-space:normal;min-height:44px;margin-top:12px;line-height:1.25}
+
+/* Payment caption is separate from the printable image. */
+.receipt-payment{background:#e9edcf;border:1px solid #c8d09c;border-radius:12px;margin:12px 0;padding:10px 12px}
+.receipt-payment summary{cursor:pointer;font-size:.9rem;font-weight:750;color:var(--ink);overflow-wrap:anywhere}
+.receipt-payment p{margin:9px 0;font-size:.8rem}
+.payment-setting-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:7px;margin-top:8px}
+.payment-setting-actions button{white-space:normal;overflow-wrap:anywhere;min-height:44px;min-width:0;font-size:.85rem}
+.payment-include{display:flex;align-items:center;gap:8px;font-weight:600;font-size:.84rem;line-height:1.25;margin:6px 0}
+.payment-include input{width:20px;height:20px;flex:0 0 20px}
+#receipt-payment-copy{font-size:.83rem}
+.receipt-actions:has(#receipt-payment-copy:not([hidden])):has(#receipt-share[hidden]) #receipt-label{grid-column:auto}
+.receipt-actions:has(#receipt-payment-copy:not([hidden])):has(#receipt-share:not([hidden])) #receipt-label{grid-column:1/-1}

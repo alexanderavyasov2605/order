@@ -1,8 +1,9 @@
+import {createLocalPaymentSettings,paymentCaption,receiptClipboardFormats,receiptSharePayload} from './payment-copy.mjs?v=19';
 import {initReferences} from './references.mjs?v=1';
 import {requestApi,connectionMode,configureTransport,transportLabel,diagnoseTransport} from './transport.mjs?v=12';
 import {initConveyor} from './conveyor.mjs?v=10';
 import {stageLabel} from './conveyor-model.mjs?v=10';
-import {initProcurement} from './procurement.mjs?v=12';
+import {initProcurement} from './procurement.mjs?v=19';
 import {initInsights} from './insights.mjs?v=10';
 import {initReport} from './report-ui.mjs?v=17';
 import {initTech} from './tech-ui.mjs?v=9';
@@ -191,6 +192,24 @@ function updateEstimate(){
  const hasAmount=form.elements.amount.value!=='',amount=Number(form.elements.amount.value),paid=Number(form.elements.paid.value);$('#cost-preview').textContent=valid?money(cost):'—';$('#profit-preview').textContent=valid&&hasAmount?money(amount-cost):'—';$('#profit-preview').classList.toggle('negative',valid&&hasAmount&&amount-cost<0);$('#balance-preview').textContent=hasAmount&&paid<=amount?money(amount-paid):'—';
 }
 $('#add-expense').onclick=()=>{addExpense();$('#expense-rows .expense-row:last-child .exp-name')?.focus();};form.elements.amount.addEventListener('input',updateEstimate);form.elements.paid.addEventListener('input',updateEstimate);
+let paymentStorage;try{paymentStorage=localStorage}catch{}const paymentSettings=createLocalPaymentSettings(tg,paymentStorage);
+const payDetails=$('#receipt-payment-settings'),payInput=$('#receipt-pay-card'),payStatus=$('#receipt-payment-status'),payInclude=$('#receipt-include-payment');
+function receiptCaption(){return paymentSettings.card&&payInclude.checked?paymentCaption(paymentSettings.card):'';}
+function receiptShareData(){return receiptBlob?receiptSharePayload(receiptBlob,'TAKTO-'+orderCode(receiptOrder.id)+'.png',receiptCaption()):null;}
+function updatePaymentReceipt(reset=false){
+ const saved=paymentSettings.card;
+ if(reset){payInput.value='';payDetails.open=false;payStatus.textContent='';payInclude.checked=!!saved&&Number(receiptOrder?.amount)>Number(receiptOrder?.paid);}
+ $('#receipt-payment-summary').textContent=saved?'Реквизиты сохранены · •••• '+saved.slice(-4):'Добавить реквизиты оплаты';
+ $('#receipt-payment-toggle').hidden=!saved;$('#receipt-pay-remove').hidden=!saved;$('#receipt-payment-copy').hidden=!saved;
+ $('#receipt-copy').textContent=receiptCaption()?'Скопировать чек + реквизиты':'Скопировать чек';$('#receipt-share').textContent=receiptCaption()?'Поделиться с реквизитами':'Поделиться';
+ const data=receiptShareData();$('#receipt-share').hidden=!(data&&navigator.canShare?.(data));
+}
+payDetails.addEventListener('toggle',()=>{payInput.value=payDetails.open?paymentSettings.card:'';});
+payInclude.onchange=()=>updatePaymentReceipt();
+$('#receipt-pay-save').onclick=()=>{try{const r=paymentSettings.save(payInput.value);payInclude.checked=Number(receiptOrder?.amount)>Number(receiptOrder?.paid);payStatus.textContent=r.persisted?'Реквизиты сохранены.':'Реквизиты сохранены на текущую сессию.';payDetails.open=false;payInput.value='';updatePaymentReceipt();$('#receipt-error').textContent=r.persisted?'✓ Реквизиты сохранены на этом устройстве.':'Реквизиты доступны только до закрытия приложения.';}catch(e){payStatus.textContent=e.message}};
+$('#receipt-pay-remove').onclick=()=>{paymentSettings.remove();payInput.value='';payInclude.checked=false;payStatus.textContent='Реквизиты удалены.';updatePaymentReceipt();};
+$('#receipt-payment-copy').onclick=async()=>{if(!paymentSettings.card)return;const value=paymentCaption(paymentSettings.card);try{await navigator.clipboard.writeText(value);$('#receipt-error').textContent='✓ Текст реквизитов скопирован.';haptic('success')}catch{$('#copy-text').value=value;$('#copy-dialog').showModal();$('#copy-text').focus();$('#copy-text').select();}};
+
 function renderReceipt(){
  if(!receiptOrder)return;
  const generation=++receiptGeneration;receiptBlob=null;
@@ -198,9 +217,9 @@ function renderReceipt(){
  const canvas=receiptResult.canvas;$('#receipt-preview').replaceChildren(canvas);
  $('#receipt-hint').textContent='PNG '+canvas.width+' px · ширина печати '+receiptResult.printMm+' мм. В приложении принтера выбери рулон '+receiptResult.paperMm+' мм.';
  $('#receipt-copy').disabled=true;$('#receipt-download').disabled=true;$('#receipt-share').hidden=true;$('#receipt-error').textContent='';
- canvas.toBlob(blob=>{if(generation!==receiptGeneration)return;receiptBlob=blob;$('#receipt-copy').disabled=!blob;$('#receipt-download').disabled=!blob;$('#receipt-share').hidden=!(blob&&navigator.canShare?.({files:[new File([blob],'TAKTO-'+orderCode(receiptOrder.id)+'.png',{type:'image/png'})]}));},'image/png');
+ canvas.toBlob(blob=>{if(generation!==receiptGeneration)return;receiptBlob=blob;$('#receipt-copy').disabled=!blob;$('#receipt-download').disabled=!blob;updatePaymentReceipt();},'image/png');
 }
-function showReceipt(o){receiptOrder=o;try{$('#receipt-width').value=localStorage.getItem('takto-receipt-width')==='80'?'80':'58'}catch{}renderReceipt();if(!receiptDialog.open)receiptDialog.showModal();receiptDialog.querySelector(".thermal-content").scrollTop=0;}
+function showReceipt(o){receiptOrder=o;updatePaymentReceipt(true);try{$('#receipt-width').value=localStorage.getItem('takto-receipt-width')==='80'?'80':'58'}catch{}renderReceipt();if(!receiptDialog.open)receiptDialog.showModal();receiptDialog.querySelector(".thermal-content").scrollTop=0;}
 $('#receipt-width').onchange=()=>{try{localStorage.setItem('takto-receipt-width',$('#receipt-width').value)}catch{}renderReceipt();};
 $('#receipt-close').onclick=()=>receiptDialog.close();
 const label=initLabel({toast});
@@ -209,11 +228,11 @@ $('#receipt-download').onclick=()=>{if(!receiptBlob)return;const url=URL.createO
 $('#receipt-copy').onclick=async()=>{
  if(!receiptBlob)return;
  const hint=$('#receipt-error'),b=$('#receipt-copy');b.disabled=true;
- try{if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined')throw Error();await navigator.clipboard.write([new ClipboardItem({'image/png':receiptBlob})]);hint.textContent='✓ Изображение чека скопировано. Вставь в нужное приложение.';haptic('success');}
- catch{hint.textContent='Этот Telegram или браузер не поддерживает копирование изображения. Нажми PNG или «Поделиться».';}
+ try{if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined')throw Error();const caption=receiptCaption();await navigator.clipboard.write([new ClipboardItem(receiptClipboardFormats(receiptBlob,caption))]);hint.textContent=caption?'✓ Чек и текст в буфере. Если Telegram вставит только картинку, нажми «Копировать реквизиты».':'✓ Изображение чека скопировано. Вставь в нужное приложение.';haptic('success');}
+ catch{hint.textContent='Не удалось скопировать. Попробуй «Поделиться» или отключи добавление реквизитов и скопируй отдельно.';}
  finally{b.disabled=!receiptBlob;}
 };
-$('#receipt-share').onclick=async()=>{if(!receiptBlob)return;try{await navigator.share({files:[new File([receiptBlob],'TAKTO-'+orderCode(receiptOrder.id)+'.png',{type:'image/png'})]})}catch(e){if(e.name!=='AbortError')$('#receipt-error').textContent='Не получилось поделиться. Используй PNG.'}};
+$('#receipt-share').onclick=async()=>{if(!receiptBlob)return;try{await navigator.share(receiptShareData())}catch(e){if(e.name!=='AbortError')$('#receipt-error').textContent='Не получилось поделиться. Используй PNG.'}};
 $('#receipt-print').onclick=()=>{
  if(!receiptResult)return;const {canvas,printMm,paperMm,heightMm}=receiptResult;
  $('#receipt-print-img').src=canvas.toDataURL('image/png');$('#receipt-print-img').style.width=printMm+'mm';$('#receipt-print-img').style.height='auto';
@@ -346,7 +365,7 @@ const dialogObserver=new MutationObserver(changes=>{
 });
 for(const modal of $$('dialog'))dialogObserver.observe(modal,{attributes:true,attributeFilter:['open']});
 function updateConnectionLabel(){if(!preview&&tg?.initData){const m=connectionMode(tg);$('#mode-label').textContent=m==='xhr'?'Связь · резерв':m==='compatible'?'Связь · ПК':'Облако';}}
-$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value=connectionMode(tg);$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · версия кабинета 18';$('#connection-status').textContent='';$('#connection-details').hidden=true;connectionDialog.showModal()};
+$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value=connectionMode(tg);$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · версия кабинета 19';$('#connection-status').textContent='';$('#connection-details').hidden=true;connectionDialog.showModal()};
 $('#connection-close').onclick=()=>connectionDialog.close();
 $('#connection-mode').onchange=()=>{configureTransport($('#connection-mode').value);updateConnectionLabel();$('#connection-status').textContent='Проверь связь перед следующим изменением.'};
 $('#connection-test').onclick=async()=>{
