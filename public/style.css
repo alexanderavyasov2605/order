@@ -46,3 +46,11 @@
 .item-sum{background:var(--yellow);border-radius:12px;padding:11px 13px;display:flex;justify-content:space-between;align-items:center;color:var(--ink);gap:8px;font-size:.9rem;font-weight:750}
 .item-sum strong{font-size:1.12rem}
 input[readonly]{background:#efe7d8;color:var(--ink);font-weight:750}
+
+.archive-box h3{margin:0;font-size:1rem;color:var(--ink)}
+.archive-row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.archive-row strong,.archive-row small{display:block}
+.archive-actions{flex-wrap:wrap;justify-content:flex-end;gap:5px}
+.archive-actions button{padding:6px 10px;min-height:40px;font-size:.84rem}
+button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:380px){.archive-box .section-head{align-items:flex-start}.archive-row{flex-wrap:wrap}.archive-actions{justify-content:flex-start}}

@@ -1,15 +1,17 @@
-import {statuses,today,offset,active,byDue,order,summarize,csv,forward,quickChange,gridFor,readBackup,orderNumber,legacyOrderNumber,orderCode,orderItems,itemTotal,itemsAmount,orderTitle,itemsOf,expenseRows,lineCost,estimateCost,estimateProfit,estimateSummary} from './model.mjs?v=4';
-import {drawReceipt} from './receipt.mjs?v=4';
+import {statuses,today,offset,active,byDue,order,summarize,csv,forward,quickChange,gridFor,readBackup,orderNumber,legacyOrderNumber,orderCode,orderItems,itemTotal,itemsAmount,orderTitle,itemsOf,expenseRows,lineCost,estimateCost,estimateProfit,estimateSummary,isArchived,archiveBatch,archiveIds,groupArchives} from './model.mjs?v=5';
+import {drawReceipt} from './receipt.mjs?v=5';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], E=(tag,t,cls)=>{let e=document.createElement(tag);if(t!==null)e.textContent=t;if(cls)e.className=cls;return e;};
 const preview=document.body.dataset.mode==='preview', key='takto-orders-preview-v1';
 const tg=window.Telegram?.WebApp;const d=$('#editor'), form=$('#form');let records=[],editId=null,clock=today(),timer,busy=false,quickBusy=false,calMonth=clock.slice(0,7),calDay=clock,payId=null;
 const money=n=>new Intl.NumberFormat('ru-RU').format(n)+' сум';
 const date=s=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(s));
 const list=async(method='GET',data,id)=>{
- if(preview){const map=new Map(JSON.parse(localStorage.getItem(key)||'[]').map(x=>[x.id,x]));if(method==='GET')return [...map.values()];if(method==='DELETE')map.delete(id);else if(method==='PATCH'){const prev=map.get(id);if(!prev||data.expected!==JSON.stringify(prev))throw Error('Заказ изменился. Обнови страницу.');data=quickChange(prev,data);map.set(id,data);}else if(method==='POST'){for(const x of readBackup(data))if(!map.has(x.id))map.set(x.id,x);data=[...map.values()];}else{const previous=map.get(id);if(Object.hasOwn(data,'expected')&&(data.expected===null?!!previous:!previous||JSON.stringify(order(previous))!==data.expected))throw Error('Заказ изменился. Обнови страницу.');data=order(data);map.set(data.id,data);}localStorage.setItem(key,JSON.stringify([...map.values()]));return data;}
+ if(preview){const map=new Map(JSON.parse(localStorage.getItem(key)||'[]').map(x=>[x.id,x]));const visible=()=>[...map.values()].filter(x=>!isArchived(x));
+ if(id==='archive'){if(method==='GET')return {batches:groupArchives([...map.values()])};if(method==='POST'){const ids=archiveIds(data.ids),batch=archiveBatch();let archived=0;for(const key of ids){const o=map.get(key);if(o&&!isArchived(o)){map.set(key,{...o,_archive:batch});archived++;}}localStorage.setItem(key,JSON.stringify([...map.values()]));return {batch,archived,orders:visible()};}if(method==='PUT'){let restored=0;for(const [key,o]of map)if(o._archive===data.batch){const {_archive,...plain}=o;map.set(key,plain);restored++}localStorage.setItem(key,JSON.stringify([...map.values()]));return {restored,orders:visible()};}}
+ if(method==='GET')return visible();if(method==='DELETE'){if(!isArchived(map.get(id)))map.delete(id);}else if(method==='PATCH'){const prev=map.get(id);if(!prev||isArchived(prev)||data.expected!==JSON.stringify(prev))throw Error('Заказ изменился. Обнови страницу.');data=quickChange(prev,data);map.set(id,data);}else if(method==='POST'){for(const x of readBackup(data))if(!map.has(x.id))map.set(x.id,x);data=visible();}else{const previous=map.get(id);if(isArchived(previous))throw Error('Заказ в архиве.');if(Object.hasOwn(data,'expected')&&(data.expected===null?!!previous:!previous||JSON.stringify(order(previous))!==data.expected))throw Error('Заказ изменился. Обнови страницу.');data=order(data);map.set(data.id,data);}localStorage.setItem(key,JSON.stringify([...map.values()]));return data;}
  let r;try{r=await fetch('/api/orders'+(id?'/'+id:''),{method,headers:{Authorization:'tma '+(tg?.initData||''),'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store'});}catch{throw Error('Нет связи. Попробуй ещё раз.');}
  let j;try{j=await r.json();}catch{throw Error('Не удалось получить ответ сервера.');}
- if(!r.ok)throw Error(j.error||'Не удалось сохранить заказ.');return j.orders??j.order;
+ if(!r.ok)throw Error(j.error||'Не удалось сохранить заказ.');return id==='archive'?j:j.orders??j.order;
 };
 function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(timer);timer=setTimeout(()=>e.hidden=true,2300);}
 function metric(label,value,cls=''){const e=E('div',null,'metric '+cls);e.append(E('span',label),E('strong',String(value)));return e;}
@@ -35,7 +37,7 @@ function fill(selector,arr,empty){const node=$(selector);if(!arr.length){node.re
  }));
 }
 function render(){
- clock=today();$('#today').textContent='ТАШКЕНТ / '+date(clock);
+ clock=today();$('#archive-reset').disabled=!records.length||archiveBusy;$('#today').textContent='ТАШКЕНТ / '+date(clock);
  let opened=records.filter(active).sort(byDue);
  $('#alerts').replaceChildren(metric('В работе',opened.length),metric('Сдать сегодня',opened.filter(x=>x.due===clock).length),metric('Просрочено',opened.filter(x=>x.due<clock).length,'over'));
  fill('#urgent',opened.filter(x=>x.due<=clock),'На сегодня всё сделано. Просрочек нет.');
@@ -163,7 +165,7 @@ $('#remove').onclick=async()=>{if(!editId||busy||!confirm('Удалить это
  try{await list('DELETE',null,editId);records=records.filter(x=>x.id!==editId);d.close();render();toast('Заказ удалён');}
  catch(e){$('#form-error').textContent=e.message;}finally{busyState(false);}
 };
-function tab(which){if(!['home','orders','calendar','money'].includes(which))which='home';$$('[data-tab]').forEach(b=>b.dataset.tab===which?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));$$('.page').forEach(p=>p.hidden=p.id!==which);}
+function tab(which){if(!['home','orders','calendar','money'].includes(which))which='home';if(which==='money')loadArchives();$$('[data-tab]').forEach(b=>b.dataset.tab===which?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));$$('.page').forEach(p=>p.hidden=p.id!==which);}
 $$('[data-tab]').forEach(b=>b.onclick=()=>{const hash='#'+b.dataset.tab;if(location.hash!==hash)location.hash=hash;else tab(b.dataset.tab);});window.addEventListener('hashchange',()=>tab(location.hash.slice(1)));
 for(const s of ['#filter','#search','#month'])$(s).addEventListener('input',render);
 function download(content,type,name){const blob=new Blob([content],{type}),u=URL.createObjectURL(blob),a=E('a',null);a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500);}
@@ -178,6 +180,34 @@ $('#restore-file').onchange=async e=>{const file=e.target.files[0];e.target.valu
  status.textContent='Добавлено: '+added+' · Пропущено: '+(parsed.length-added);render();
  }catch(e){status.textContent=e instanceof SyntaxError?'Неверный формат файла.':e.message;}finally{button.disabled=false;}
 };
+let archiveBusy=false;
+async function loadArchives(){
+ const root=$('#archive-list');if(archiveBusy)return;
+ try{const {batches}=await list('GET',null,'archive');root.replaceChildren();if(!batches.length){root.append(E('p','Архив пока пуст.','empty'));return}
+ for(const b of batches){const row=E('div',null,'archive-row'),desc=E('div',null);
+  const when=new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Tashkent'}).format(new Date(b.batch.slice(0,24)));
+  desc.append(E('strong',when),E('small',b.orders.length+' заказов','muted'));const controls=E('div',null,'actions archive-actions');
+  controls.append(action('JSON',()=>download(JSON.stringify({app:'takto-orders',version:1,orders:b.orders},null,2),'application/json','TAKTO-archive-'+b.batch.slice(0,10)+'.json')),action('Восстановить',()=>restoreArchive(b)));
+  row.append(desc,controls);root.append(row);
+ }
+ }catch(e){root.replaceChildren(E('p',e.message,'empty'));}
+}
+async function archiveAll(){
+ if(archiveBusy||!records.length)return;const ids=records.map(o=>o.id);
+ if(!confirm('Перенести в архив все '+ids.length+' текущих заказов? Список и финансы обнулятся. Данные сохранятся.'))return;
+ archiveBusy=true;$('#archive-reset').disabled=true;
+ try{const r=await list('POST',{ids},'archive');records=r.orders;$('#archive-message').textContent='В архиве: '+r.archived+'. Активных осталось: '+records.length+'.';render();toast('Заказы сохранены в архиве');}
+ catch(e){$('#archive-message').textContent=e.message;try{records=await list();render();}catch{}}
+ finally{archiveBusy=false;$('#archive-reset').disabled=!records.length;loadArchives()}
+}
+async function restoreArchive(b){
+ if(archiveBusy||!confirm('Вернуть '+b.orders.length+' заказов из этого архива? Они снова будут в списке и финансах.'))return;
+ archiveBusy=true;$('#archive-reset').disabled=true;
+ try{const r=await list('PUT',{batch:b.batch},'archive');records=r.orders;$('#archive-message').textContent='Восстановлено: '+r.restored;render();toast('Архив восстановлен')}
+ catch(e){$('#archive-message').textContent=e.message;try{records=await list();render();}catch{}}
+ finally{archiveBusy=false;$('#archive-reset').disabled=!records.length;loadArchives()}
+}
+$('#archive-reset').onclick=archiveAll;$('#archive-refresh').onclick=loadArchives;
 async function init(){
  if(!preview&&!tg?.initData){$('#gate').textContent='Открой кабинет кнопкой меню бота в Telegram. В обычном браузере заказы недоступны.';return;}
  if(preview){$('#mode-label').textContent='Превью · этот браузер';}else{tg.ready();tg.expand();$('#mode-label').textContent='Облачное сохранение';}

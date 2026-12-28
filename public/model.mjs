@@ -92,3 +92,16 @@ export function readBackup(x){
  if(new Set(a.map(o=>o.id)).size!==a.length)throw Error('В копии повторяются номера заказов.');
  return a;
 }
+
+export const isArchived=o=>typeof o?._archive==='string'&&o._archive.length>0;
+export const archiveBatch=()=>new Date().toISOString()+'-'+crypto.randomUUID();
+export const archivePattern=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z-[a-f0-9-]{36}$/;
+export function archiveIds(ids){
+ if(!Array.isArray(ids)||!ids.length||ids.length>1000||ids.some(id=>typeof id!=='string'||!idPattern.test(id))||new Set(ids).size!==ids.length)throw Error('Неверный список заказов для архива.');
+ return ids;
+}
+export function groupArchives(rows){
+ const groups=new Map();
+ for(const x of rows)if(isArchived(x)){const batch=x._archive;if(!groups.has(batch))groups.set(batch,[]);const {_archive,...plain}=x;groups.get(batch).push(plain);}
+ return [...groups].sort(([a],[b])=>b.localeCompare(a)).map(([batch,orders])=>({batch,orders}));
+}

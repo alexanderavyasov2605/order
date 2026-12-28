@@ -122,3 +122,28 @@ test('Itemised orders calculate totals, keep legacy orders and print each item w
  assert.equal((await req('PATCH','/'+id,{type:'pay',received:5000,expected:JSON.stringify(saved)})).status,200);
  saved=(await (await req('GET','')).json()).orders[0];assert.deepEqual(saved.items,items);assert.equal(saved.paid,55000);db.close();
 });
+
+test('Reset archives only this owner selected records, keeps physical rows and safely restores them',async()=>{
+ const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../migrations/0001_orders.sql',import.meta.url),'utf8'));
+ const DB={prepare(sql){const q=db.prepare(sql);return {bind(...p){return {all(){return {results:q.all(...p)}},run(){return q.run(...p)},first(){return q.get(...p)}}}}}};
+ const env={DB,TAKTO_ALLOWED_IDS:'101,202'},a=createHandler(async s=>s||null);
+ const req=(method,path,user,body,origin)=>a.fetch(new Request('https://example.test/api/orders'+path,{method,headers:{Authorization:user?'tma '+user:'','Content-Type':'application/json',...(origin?{Origin:origin}:{})},body:body?JSON.stringify(body):undefined}),env);
+ const otherId='22345678-1234-1234-1234-123456789abc',newId='32345678-1234-1234-1234-123456789abc';
+ const v1=order({...v,phone:'test',address:'test',expenses:[{name:'Материал',qty:1,unit:'шт',unitPrice:10}],items:[{name:'Фотобук A5',qty:1,unitPrice:119000}]});
+ await req('PUT','/'+id,'101',v1);await req('PUT','/'+otherId,'202',{...v,id:otherId});
+ assert.equal((await req('POST','/archive','',{ids:[id]})).status,401);
+ assert.equal((await req('POST','/archive','101',{ids:[id]},'https://other.test')).status,403);
+ assert.equal((await req('POST','/archive','101',{ids:[]})).status,400);
+ const archiveRes=await req('POST','/archive','101',{ids:[id,otherId]});assert.equal(archiveRes.status,200);
+ const result=await archiveRes.json();assert.equal(result.archived,1);assert.deepEqual(result.orders,[]);
+ assert.equal(db.prepare('select count(*) as n from orders').get().n,2);
+ assert.deepEqual((await (await req('GET','','202')).json()).orders,[order({...v,id:otherId})]);
+ assert.deepEqual((await (await req('GET','/archive','202')).json()).batches,[]);
+ const batch=(await (await req('GET','/archive','101')).json()).batches[0];assert.deepEqual(batch.orders,[v1]);assert.equal(batch.batch,result.batch);
+ assert.equal((await req('PUT','/'+id,'101',{...v1,paid:2000})).status,409);
+ assert.equal((await req('PATCH','/'+id,'101',{type:'advance',expected:JSON.stringify(v1)})).status,409);
+ await req('DELETE','/'+id,'101');assert.equal(db.prepare('select count(*) as n from orders').get().n,2);
+ const skipped=await req('POST','','101',{app:'takto-orders',version:1,orders:[v1]});assert.deepEqual((await skipped.json()).orders,[]);
+ await req('PUT','/'+newId,'101',{...v,id:newId});const restored=await (await req('PUT','/archive','101',{batch:batch.batch})).json();assert.equal(restored.restored,1);assert.equal(restored.orders.length,2);assert.deepEqual(restored.orders.find(o=>o.id===id),v1);
+ assert.deepEqual((await (await req('GET','/archive','101')).json()).batches,[]);assert.equal(db.prepare('select count(*) as n from orders').get().n,3);db.close();
+});

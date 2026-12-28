@@ -1,4 +1,4 @@
-import {order,idPattern,quickChange,readBackup} from './public/model.mjs';
+import {order,idPattern,quickChange,readBackup,isArchived,archiveBatch,archivePattern,archiveIds,groupArchives} from './public/model.mjs';
 const keyHex='e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d';
 const prodKey=Uint8Array.from(keyHex.match(/../g),x=>parseInt(x,16));
 const enc=new TextEncoder();
@@ -30,14 +30,39 @@ export function createHandler(verify=tgUser){
    h.set('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'");
    return new Response(a.body,{status:a.status,headers:h});
   }
-  const path=u.pathname.split('/');if(path[2]!=='orders'||path.length>4||(path.length===4&&!idPattern.test(path[3])))return json({error:'Не найдено.'},404);
+  const path=u.pathname.split('/');if(path[2]!=='orders'||path.length>4||(path.length===4&&path[3]!=='archive'&&!idPattern.test(path[3])))return json({error:'Не найдено.'},404);
   const a=req.headers.get('Authorization')??'', owner=await verify(a.startsWith('tma ')?a.slice(4):'',env.TAKTO_BOT_ID);
   if(!owner)return json({error:'Сессия Telegram недействительна. Закрой и заново открой кабинет кнопкой бота.'},401);
   const allow=(env.TAKTO_ALLOWED_IDS??'').split(',').map(x=>x.trim()).filter(x=>numeric.test(x));
   if(!allow.includes(owner))return json({error:'Нет доступа. Твой Telegram ID: '+owner+'. Добавь его в TAKTO_ALLOWED_IDS.'},403);
   const id=path[3];
+  const visibleSql="SELECT payload FROM orders WHERE owner = ? AND COALESCE(json_extract(payload,'$._archive'),'')='' ORDER BY due,id";
+  const visible=async()=>{const rows=await env.DB.prepare(visibleSql).bind(owner).all();return rows.results.map(x=>JSON.parse(x.payload));};
+  if(id==='archive'){
+   if(req.method==='GET'){
+    try{const rows=await env.DB.prepare("SELECT payload FROM orders WHERE owner=? AND COALESCE(json_extract(payload,'$._archive'),'')<>'' ORDER BY due,id").bind(owner).all();return json({batches:groupArchives(rows.results.map(x=>JSON.parse(x.payload)))});}
+    catch{return json({error:'Не удалось открыть архив.'},503);}
+   }
+   if(req.method!=='POST'&&req.method!=='PUT')return json({error:'Операция недоступна.'},405);
+   if(req.headers.get('Origin')&&req.headers.get('Origin')!==u.origin)return json({error:'Запрос отклонён.'},403);
+   let data;try{if(!req.headers.get('Content-Type')?.includes('application/json'))return json({error:'Неверный формат.'},415);const raw=await req.text();if(raw.length>100000)return json({error:'Запрос слишком большой.'},413);data=JSON.parse(raw);if(!data||typeof data!=='object')throw Error('Неверная команда.');}
+   catch{return json({error:'Неверная команда.'},400);}
+   if(req.method==='POST'){
+    let ids;try{ids=archiveIds(data.ids);}catch(e){return json({error:e.message},400);}
+    try{
+     const batch=archiveBatch();
+     // Only this authenticated owner's exact selected active records. No row is removed.
+     const r=await env.DB.prepare("UPDATE orders SET payload=json_set(payload,'$._archive',?) WHERE owner=? AND COALESCE(json_extract(payload,'$._archive'),'')='' AND id IN (SELECT value FROM json_each(?))").bind(batch,owner,JSON.stringify(ids)).run();
+     return json({batch,archived:r.meta?.changes??r.changes??0,orders:await visible()});
+    }catch{return json({error:'Не удалось подтвердить архивирование. Обнови экран и проверь архив.'},503);}
+   }
+   if(typeof data.batch!=='string'||!archivePattern.test(data.batch))return json({error:'Неверный номер архива.'},400);
+   try{const r=await env.DB.prepare("UPDATE orders SET payload=json_remove(payload,'$._archive') WHERE owner=? AND json_extract(payload,'$._archive')=?").bind(owner,data.batch).run();
+    return json({restored:r.meta?.changes??r.changes??0,orders:await visible()});
+   }catch{return json({error:'Не удалось восстановить архив. Обнови список.'},503);}
+  }
   if(req.method==='GET'&&!id){
-   try{const rows=await env.DB.prepare('SELECT payload FROM orders WHERE owner = ? ORDER BY due, id').bind(owner).all();return json({orders:rows.results.map(x=>JSON.parse(x.payload))});}
+   try{return json({orders:await visible()});}
    catch{return json({error:'Не удалось открыть базу заказов. Проверь подключение и миграцию D1.'},503);}
   }
   if(req.method==='POST'&&!id){
@@ -45,7 +70,7 @@ export function createHandler(verify=tgUser){
    let v;try{const raw=await req.text();if(raw.length>4000000)return json({error:'Файл копии слишком большой.'},413);v=readBackup(JSON.parse(raw));}
    catch(e){return json({error:e instanceof SyntaxError?'Неверный формат копии.':e.message},400);}
    try{await env.DB.prepare("INSERT OR IGNORE INTO orders (owner,id,due,payload) SELECT ?,json_extract(value,'$.id'),json_extract(value,'$.due'),value FROM json_each(?)").bind(owner,JSON.stringify(v)).run();
-    const rows=await env.DB.prepare('SELECT payload FROM orders WHERE owner = ? ORDER BY due, id').bind(owner).all();return json({orders:rows.results.map(x=>JSON.parse(x.payload))});}
+    return json({orders:await visible()});}
    catch{return json({error:'Не удалось подтвердить импорт. Обнови список перед повтором.'},503);}
   }
   if(req.method==='PATCH'&&id){
@@ -56,7 +81,8 @@ export function createHandler(verify=tgUser){
    try{
     const row=await env.DB.prepare('SELECT payload FROM orders WHERE owner=? AND id=?').bind(owner,id).first();
     if(!row)return json({error:'Заказ не найден.'},404);
-    const previous=order(JSON.parse(row.payload));
+    const stored=JSON.parse(row.payload);if(isArchived(stored))return json({error:'Заказ в архиве. Сначала восстанови его.'},409);
+    const previous=order(stored);
     if(JSON.stringify(previous)!==patch.expected)return json({error:'Заказ изменился. Обнови страницу.'},409);
     let next;try{next=quickChange(previous,patch);}catch(e){return json({error:e.message},400);}
     const saved=await env.DB.prepare('UPDATE orders SET payload=? WHERE owner=? AND id=? AND payload=? RETURNING payload').bind(JSON.stringify(next),owner,id,row.payload).first();
@@ -71,6 +97,7 @@ export function createHandler(verify=tgUser){
    try{
     const row=await env.DB.prepare('SELECT payload FROM orders WHERE owner=? AND id=?').bind(owner,id).first();
     let previous=row?JSON.parse(row.payload):null;
+    if(isArchived(previous))return json({error:'Заказ в архиве. Сначала восстанови его.'},409);
     if(Object.hasOwn(raw,'expected')&&raw.expected!==null&&(!previous||raw.expected!==JSON.stringify(order(previous))))return json({error:'Заказ изменился. Обнови список и открой заново.'},409);
     if(Object.hasOwn(raw,'expected')&&raw.expected===null&&previous)return json({error:'Такой заказ уже существует. Обнови список.'},409);
     // An older installed client does not know these fields; never erase them implicitly.
@@ -85,7 +112,7 @@ export function createHandler(verify=tgUser){
   }
   if(req.method==='DELETE'&&id){
    if(req.headers.get('Origin')&&req.headers.get('Origin')!==u.origin)return json({error:'Запрос отклонён.'},403);
-   try{await env.DB.prepare('DELETE FROM orders WHERE owner = ? AND id = ?').bind(owner,id).run();return json({ok:true});}
+   try{await env.DB.prepare("DELETE FROM orders WHERE owner = ? AND id = ? AND COALESCE(json_extract(payload,'$._archive'),'')=''").bind(owner,id).run();return json({ok:true});}
    catch{return json({error:'Не удалось удалить заказ из D1.'},503);}
   }
   return json({error:'Операция недоступна.'},405);
