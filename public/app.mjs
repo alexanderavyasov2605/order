@@ -365,7 +365,7 @@ const dialogObserver=new MutationObserver(changes=>{
 });
 for(const modal of $$('dialog'))dialogObserver.observe(modal,{attributes:true,attributeFilter:['open']});
 function updateConnectionLabel(){if(!preview&&tg?.initData){const m=connectionMode(tg);$('#mode-label').textContent=m==='xhr'?'Связь · резерв':m==='compatible'?'Связь · ПК':'Облако';}}
-$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value=connectionMode(tg);$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · версия кабинета 19';$('#connection-status').textContent='';$('#connection-details').hidden=true;connectionDialog.showModal()};
+$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value=connectionMode(tg);$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · версия кабинета 20';$('#connection-status').textContent='';$('#connection-details').hidden=true;connectionDialog.showModal()};
 $('#connection-close').onclick=()=>connectionDialog.close();
 $('#connection-mode').onchange=()=>{configureTransport($('#connection-mode').value);updateConnectionLabel();$('#connection-status').textContent='Проверь связь перед следующим изменением.'};
 $('#connection-test').onclick=async()=>{
