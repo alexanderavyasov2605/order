@@ -1,3 +1,4 @@
+import {stockRoute} from './stock-worker.mjs';
 import {order,idPattern,quickChange,readBackup,isArchived,archiveBatch,archivePattern,archiveIds,groupArchives} from './public/model.mjs';
 const keyHex='e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d';
 const prodKey=Uint8Array.from(keyHex.match(/../g),x=>parseInt(x,16));
@@ -30,12 +31,13 @@ export function createHandler(verify=tgUser){
    h.set('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'");
    return new Response(a.body,{status:a.status,headers:h});
   }
-  const path=u.pathname.split('/');if(path[2]!=='orders'||path.length>4||(path.length===4&&path[3]!=='archive'&&!idPattern.test(path[3])))return json({error:'Не найдено.'},404);
+  const path=u.pathname.split('/');if(!['orders','stock'].includes(path[2])||path.length>4||(path.length===4&&!(path[2]==='orders'&&path[3]==='archive')&&!idPattern.test(path[3])))return json({error:'Не найдено.'},404);
   const a=req.headers.get('Authorization')??'', owner=await verify(a.startsWith('tma ')?a.slice(4):'',env.TAKTO_BOT_ID);
   if(!owner)return json({error:'Сессия Telegram недействительна. Закрой и заново открой кабинет кнопкой бота.'},401);
   const allow=(env.TAKTO_ALLOWED_IDS??'').split(',').map(x=>x.trim()).filter(x=>numeric.test(x));
   if(!allow.includes(owner))return json({error:'Нет доступа. Твой Telegram ID: '+owner+'. Добавь его в TAKTO_ALLOWED_IDS.'},403);
   const id=path[3];
+  if(path[2]==='stock')return stockRoute(req,env,owner,id,json);
   const visibleSql="SELECT payload FROM orders WHERE owner = ? AND COALESCE(json_extract(payload,'$._archive'),'')='' ORDER BY due,id";
   const visible=async()=>{const rows=await env.DB.prepare(visibleSql).bind(owner).all();return rows.results.map(x=>JSON.parse(x.payload));};
   if(id==='archive'){

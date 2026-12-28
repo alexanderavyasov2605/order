@@ -1,3 +1,4 @@
+import {initStock} from './stock.mjs?v=7';
 import {presetChoices,presetTarget} from './presets.mjs?v=6';
 import {statuses,today,offset,active,byDue,order,summarize,csv,forward,quickChange,gridFor,readBackup,orderNumber,legacyOrderNumber,orderCode,orderItems,itemTotal,itemsAmount,orderTitle,itemsOf,expenseRows,lineCost,estimateCost,estimateProfit,estimateSummary,isArchived,archiveBatch,archiveIds,groupArchives} from './model.mjs?v=6';
 import {drawReceipt} from './receipt.mjs?v=5';
@@ -164,13 +165,20 @@ function renderReceipt(){
  receiptResult=drawReceipt(receiptOrder,$('#receipt-width').value);
  const canvas=receiptResult.canvas;$('#receipt-preview').replaceChildren(canvas);
  $('#receipt-hint').textContent='PNG '+canvas.width+' px · ширина печати '+receiptResult.printMm+' мм. В приложении принтера выбери рулон '+receiptResult.paperMm+' мм.';
- $('#receipt-download').disabled=true;$('#receipt-share').hidden=true;$('#receipt-error').textContent='';
- canvas.toBlob(blob=>{if(generation!==receiptGeneration)return;receiptBlob=blob;$('#receipt-download').disabled=!blob;$('#receipt-share').hidden=!(blob&&navigator.canShare?.({files:[new File([blob],'TAKTO-'+orderCode(receiptOrder.id)+'.png',{type:'image/png'})]}));},'image/png');
+ $('#receipt-copy').disabled=true;$('#receipt-download').disabled=true;$('#receipt-share').hidden=true;$('#receipt-error').textContent='';
+ canvas.toBlob(blob=>{if(generation!==receiptGeneration)return;receiptBlob=blob;$('#receipt-copy').disabled=!blob;$('#receipt-download').disabled=!blob;$('#receipt-share').hidden=!(blob&&navigator.canShare?.({files:[new File([blob],'TAKTO-'+orderCode(receiptOrder.id)+'.png',{type:'image/png'})]}));},'image/png');
 }
 function showReceipt(o){receiptOrder=o;try{$('#receipt-width').value=localStorage.getItem('takto-receipt-width')==='80'?'80':'58'}catch{}renderReceipt();if(!receiptDialog.open)receiptDialog.showModal();}
 $('#receipt-width').onchange=()=>{try{localStorage.setItem('takto-receipt-width',$('#receipt-width').value)}catch{}renderReceipt();};
 $('#receipt-close').onclick=()=>receiptDialog.close();
 $('#receipt-download').onclick=()=>{if(!receiptBlob)return;const url=URL.createObjectURL(receiptBlob),a=E('a',null);a.href=url;a.download='TAKTO-'+orderCode(receiptOrder.id)+'.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);};
+$('#receipt-copy').onclick=async()=>{
+ if(!receiptBlob)return;
+ const hint=$('#receipt-error'),b=$('#receipt-copy');b.disabled=true;
+ try{if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined')throw Error();await navigator.clipboard.write([new ClipboardItem({'image/png':receiptBlob})]);hint.textContent='✓ Изображение чека скопировано. Вставь в нужное приложение.';haptic('success');}
+ catch{hint.textContent='Этот Telegram или браузер не поддерживает копирование изображения. Нажми PNG или «Поделиться».';}
+ finally{b.disabled=!receiptBlob;}
+};
 $('#receipt-share').onclick=async()=>{if(!receiptBlob)return;try{await navigator.share({files:[new File([receiptBlob],'TAKTO-'+orderCode(receiptOrder.id)+'.png',{type:'image/png'})]})}catch(e){if(e.name!=='AbortError')$('#receipt-error').textContent='Не получилось поделиться. Используй PNG.'}};
 $('#receipt-print').onclick=()=>{
  if(!receiptResult)return;const {canvas,printMm,paperMm,heightMm}=receiptResult;
@@ -185,7 +193,7 @@ function open(o,due=clock,copy=false){
  for(const k of Object.keys(v)){if(form.elements.namedItem(k))form.elements[k].value=v[k];}
  $('#expense-rows').replaceChildren();$('#item-rows').replaceChildren();for(const r of v.expenses??[])addExpense(r);if(o){for(const r of itemsOf(o))addItem(r)}else addItem();updateItems();
  $('#preset-panel').open=!editId;$('#preset-search').value='';renderPresets();markQuickChoices();
- $('#order-number').textContent=orderNumber(draftId);$('#editor-title').textContent=editId?'Редактировать заказ':'Новый заказ';$('#remove').hidden=!editId;$('#duplicate').hidden=!editId;$('#form-error').textContent='';d.showModal();
+ stock.load();$('#order-number').textContent=orderNumber(draftId);$('#editor-title').textContent=editId?'Редактировать заказ':'Новый заказ';$('#remove').hidden=!editId;$('#duplicate').hidden=!editId;$('#form-error').textContent='';d.showModal();
 }
 function busyState(v){busy=v;for(const el of ['#save','#save-receipt','#close','#remove','#duplicate','#add-expense','#add-item'])$(el).disabled=v;}
 d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
@@ -199,8 +207,9 @@ $('#remove').onclick=async()=>{if(!editId||busy||!confirm('Удалить это
  try{await list('DELETE',null,editId);records=records.filter(x=>x.id!==editId);d.close();render();toast('Заказ удалён');}
  catch(e){$('#form-error').textContent=e.message;}finally{busyState(false);}
 };
+const stock=initStock({preview,tg,toast,money,addExpense,download});
 let previousTab=null;const tabScroll=new Map();
-function tab(which){if(!['home','orders','calendar','money'].includes(which))which='home';if(which==='money')loadArchives();if(previousTab&&previousTab!==which)tabScroll.set(previousTab,window.scrollY);$$('[data-tab]').forEach(b=>b.dataset.tab===which?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));$$('.page').forEach(p=>p.hidden=p.id!==which);if(previousTab!==which){previousTab=which;window.scrollTo(0,tabScroll.get(which)||0);const page=document.getElementById(which);page.classList.remove('page-in');void page.offsetWidth;page.classList.add('page-in')}}
+function tab(which){if(!['home','orders','calendar','stock','money'].includes(which))which='home';if(which==='money')loadArchives();if(which==='stock')stock.load();if(previousTab&&previousTab!==which)tabScroll.set(previousTab,window.scrollY);$$('[data-tab]').forEach(b=>b.dataset.tab===which?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));$$('.page').forEach(p=>p.hidden=p.id!==which);if(previousTab!==which){previousTab=which;window.scrollTo(0,tabScroll.get(which)||0);const page=document.getElementById(which);page.classList.remove('page-in');void page.offsetWidth;page.classList.add('page-in')}}
 $$('[data-tab]').forEach(b=>b.onclick=()=>{haptic();const hash='#'+b.dataset.tab;if(location.hash!==hash)location.hash=hash;else tab(b.dataset.tab);});window.addEventListener('hashchange',()=>tab(location.hash.slice(1)));
 for(const s of ['#filter','#search','#month'])$(s).addEventListener('input',render);
 function download(content,type,name){const blob=new Blob([content],{type}),u=URL.createObjectURL(blob),a=E('a',null);a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500);}
@@ -246,7 +255,7 @@ $('#archive-reset').onclick=archiveAll;$('#archive-refresh').onclick=loadArchive
 async function init(){
  if(!preview&&!tg?.initData){$('#gate').textContent='Открой кабинет кнопкой меню бота в Telegram. В обычном браузере заказы недоступны.';return;}
  if(preview){$('#mode-label').textContent='Превью · этот браузер';}else{tg.ready();tg.expand();$('#mode-label').textContent='Облачное сохранение';}
- try{records=await list();$('#month').value=clock.slice(0,7);render();tab(location.hash.slice(1));$('#gate').hidden=true;$('#app').hidden=false;}
+ try{records=await list();$('#month').value=clock.slice(0,7);render();tab(location.hash.slice(1));$('#gate').hidden=true;$('#app').hidden=false;$('#header-add').hidden=false;}
  catch(e){$('#gate').textContent=e.message;}
 }
 init();
