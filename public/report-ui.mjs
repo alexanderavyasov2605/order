@@ -4,7 +4,12 @@ export function initReport({preview,tg,getOrders,toast}){
  for(let hour=0;hour<24;hour++){const o=document.createElement('option');o.value=String(hour);o.textContent=String(hour).padStart(2,'0')+':00';form.elements.hour.append(o)}
  async function api(method='GET',body){
   if(preview){if(method==='GET')return {settings,configured:false,report:dailyReport(getOrders(),[],[]),last:null};throw Error('Отправка в Telegram доступна только в настоящем кабинете.')}
-  const r=await fetch('/api/report',{method,headers:{Authorization:'tma '+(tg?.initData||''),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error||'Не удалось открыть отчёт.');return j;
+  const headers={Authorization:'tma '+(tg?.initData||'')};if(body)headers['Content-Type']='application/json';
+  const paths=method==='GET'?['/api/daily-summary','/api/report']:['/api/daily-summary'];let r=null,last=null;
+  for(const path of paths){try{r=await fetch(path,{method,headers,body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'same-origin'});if(r.status===404&&method==='GET'){last=Error('Настройки ещё не доступны.');r=null;continue}break}catch(e){last=e;r=null}}
+  if(!r)throw Error(method==='POST'?'Не удалось подтвердить отправку. Проверь чат бота перед повтором.':'Не удалось подключиться к настройкам. Переоткрой Mini App или нажми «Обновить».');
+  let j;try{j=await r.json()}catch{throw Error('Сервер не вернул настройки. Нажми «Обновить» после переоткрытия кабинета.')}
+  if(!r.ok)throw Error(j.error||'Не удалось открыть отчёт.');return j;
  }
  function apply(s){settings=s;form.elements.enabled.checked=s.enabled;form.elements.hour.value=String(s.hour);$('#report-enabled-label').textContent=s.enabled?'Включён · '+String(s.hour).padStart(2,'0')+':00':'Выключен';}
  function controls(){form.elements.enabled.disabled=busy||loading||!configured;form.elements.hour.disabled=busy||loading;$('#report-save').disabled=busy||loading||!configured;$('#report-test').disabled=busy||loading||!configured;$('#report-close').disabled=busy;}

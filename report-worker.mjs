@@ -10,7 +10,7 @@ const defaults={enabled:false,hour:21};
 const numeric=/^[1-9]\d{0,15}$/;
 const approved=env=>new Set(String(env.TAKTO_ALLOWED_IDS??'').split(',').map(s=>s.trim()).filter(s=>numeric.test(s)));
 function validToken(env){const t=env.TAKTO_BOT_TOKEN;return typeof t==='string'&&/^[1-9]\d{0,15}:[A-Za-z0-9_-]{20,100}$/.test(t)&&t.split(':')[0]===String(env.TAKTO_BOT_ID??'')?t:null}
-async function ensure(db){await db.batch(schemas.map(sql=>db.prepare(sql)))}
+async function ensure(db){for(const sql of schemas)await db.prepare(sql).run()}
 async function build(db,owner,now){
  const q=async table=>(await db.prepare('SELECT payload FROM '+table+' WHERE owner=?').bind(owner).all()).results.map(x=>JSON.parse(x.payload));
  const [orders,expenses,stock]=await Promise.all([q('orders'),q('takto_cash_expenses'),q('takto_stock')]);return dailyReport(orders,expenses,stock,now);

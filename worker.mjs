@@ -36,13 +36,13 @@ export function createHandler(verify=tgUser){
    h.set('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'");
    return new Response(a.body,{status:a.status,headers:h});
   }
-  const path=u.pathname.split('/');if(!['orders','stock','cash','recipes','production','print-batch','report'].includes(path[2])||path.length>4||(path.length===4&&!(path[2]==='orders'&&path[3]==='archive')&&!idPattern.test(path[3])))return json({error:'Не найдено.'},404);
+  const path=u.pathname.split('/');if(!['orders','stock','cash','recipes','production','print-batch','report','daily-summary'].includes(path[2])||path.length>4||(path.length===4&&!(path[2]==='orders'&&path[3]==='archive')&&!idPattern.test(path[3])))return json({error:'Не найдено.'},404);
   const a=req.headers.get('Authorization')??'', owner=await verify(a.startsWith('tma ')?a.slice(4):'',env.TAKTO_BOT_ID);
   if(!owner)return json({error:'Сессия Telegram недействительна. Закрой и заново открой кабинет кнопкой бота.'},401);
   const allow=(env.TAKTO_ALLOWED_IDS??'').split(',').map(x=>x.trim()).filter(x=>numeric.test(x));
   if(!allow.includes(owner))return json({error:'Нет доступа. Твой Telegram ID: '+owner+'. Добавь его в TAKTO_ALLOWED_IDS.'},403);
   const id=path[3];
-  if(path[2]==='report')return id?json({error:'Не найдено.'},404):reportRoute(req,env,owner,json);
+  if(['report','daily-summary'].includes(path[2]))return id?json({error:'Не найдено.'},404):reportRoute(req,env,owner,json);
   if(path[2]==='stock')return stockRoute(req,env,owner,id,json);
   if(path[2]==='cash')return cashRoute(req,env,owner,id,json);
   if(path[2]==='print-batch')return printRoute(req,env,owner,id,json);
