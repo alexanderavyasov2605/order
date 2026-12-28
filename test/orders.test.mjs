@@ -147,3 +147,15 @@ test('Reset archives only this owner selected records, keeps physical rows and s
  await req('PUT','/'+newId,'101',{...v,id:newId});const restored=await (await req('PUT','/archive','101',{batch:batch.batch})).json();assert.equal(restored.restored,1);assert.equal(restored.orders.length,2);assert.deepEqual(restored.orders.find(o=>o.id===id),v1);
  assert.deepEqual((await (await req('GET','/archive','101')).json()).batches,[]);assert.equal(db.prepare('select count(*) as n from orders').get().n,3);db.close();
 });
+
+test('Quick products use editable public prices and last used items, choosing the right row',async()=>{
+ const {catalogPresets,presetChoices,presetTarget,recentPresets}=await import('../public/presets.mjs');
+ assert.equal(catalogPresets.find(p=>p.id==='sweets-1-2').unitPrice,45000);
+ const list=presetChoices([],'киндер'); assert.ok(list.some(p=>p.unitPrice===45000));
+ assert.ok(presetChoices([],'Kinder').some(p=>p.unitPrice===45000));
+ const rec=recentPresets([{...v,items:[{name:'Свой блокнот',qty:3,unitPrice:50000}]}]);assert.equal(rec[0].unitPrice,50000);
+ assert.ok(presetChoices([{...v,items:[{name:'Свой блокнот',qty:3,unitPrice:50000}]}],'свой блокнот').length===1);
+ assert.deepEqual(presetTarget([{name:'',qty:1,unitPrice:0,priceEmpty:true}],rec[0]),{type:'fill',index:0});
+ assert.deepEqual(presetTarget([{name:'Свой блокнот',qty:1,unitPrice:50000,priceEmpty:false}],rec[0]),{type:'increment',index:0});
+ assert.deepEqual(presetTarget([{name:'Свой блокнот',qty:1,unitPrice:55000,priceEmpty:false}],rec[0]),{type:'add'});
+});
