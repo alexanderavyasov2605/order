@@ -1,3 +1,4 @@
+import {reportRoute,runDailyReports} from './report-worker.mjs';
 import {printRoute} from './print-worker.mjs';
 import {recipeRoute} from './recipe-worker.mjs';
 import {cashRoute} from './cash-worker.mjs';
@@ -35,12 +36,13 @@ export function createHandler(verify=tgUser){
    h.set('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'");
    return new Response(a.body,{status:a.status,headers:h});
   }
-  const path=u.pathname.split('/');if(!['orders','stock','cash','recipes','production','print-batch'].includes(path[2])||path.length>4||(path.length===4&&!(path[2]==='orders'&&path[3]==='archive')&&!idPattern.test(path[3])))return json({error:'Не найдено.'},404);
+  const path=u.pathname.split('/');if(!['orders','stock','cash','recipes','production','print-batch','report'].includes(path[2])||path.length>4||(path.length===4&&!(path[2]==='orders'&&path[3]==='archive')&&!idPattern.test(path[3])))return json({error:'Не найдено.'},404);
   const a=req.headers.get('Authorization')??'', owner=await verify(a.startsWith('tma ')?a.slice(4):'',env.TAKTO_BOT_ID);
   if(!owner)return json({error:'Сессия Telegram недействительна. Закрой и заново открой кабинет кнопкой бота.'},401);
   const allow=(env.TAKTO_ALLOWED_IDS??'').split(',').map(x=>x.trim()).filter(x=>numeric.test(x));
   if(!allow.includes(owner))return json({error:'Нет доступа. Твой Telegram ID: '+owner+'. Добавь его в TAKTO_ALLOWED_IDS.'},403);
   const id=path[3];
+  if(path[2]==='report')return id?json({error:'Не найдено.'},404):reportRoute(req,env,owner,json);
   if(path[2]==='stock')return stockRoute(req,env,owner,id,json);
   if(path[2]==='cash')return cashRoute(req,env,owner,id,json);
   if(path[2]==='print-batch')return printRoute(req,env,owner,id,json);
@@ -93,7 +95,7 @@ export function createHandler(verify=tgUser){
     const stored=JSON.parse(row.payload);if(isArchived(stored))return json({error:'Заказ в архиве. Сначала восстанови его.'},409);
     const previous=order(stored);
     if(JSON.stringify(previous)!==patch.expected)return json({error:'Заказ изменился. Обнови страницу.'},409);
-    let next;try{if(patch.type==='allocate'){next=withPayment(previous,previous,{date:patch.date,allocate:patch.received});}else{next=quickChange(previous,patch);next=withPayment(previous,next,{date:patch.type==='pay'?patch.date:''});}}catch(e){return json({error:e.message},400);}
+    let next;try{if(patch.type==='allocate'){next=order(withPayment(previous,previous,{date:patch.date,allocate:patch.received}));}else{next=quickChange(previous,patch);next=order(withPayment(previous,next,{date:patch.type==='pay'?patch.date:''}));}}catch(e){return json({error:e.message},400);}
     const saved=await env.DB.prepare('UPDATE orders SET payload=? WHERE owner=? AND id=? AND payload=? RETURNING payload').bind(JSON.stringify(next),owner,id,row.payload).first();
     if(!saved)return json({error:'Заказ изменился. Обнови страницу.'},409);
     return json({order:next});
@@ -110,8 +112,8 @@ export function createHandler(verify=tgUser){
     if(Object.hasOwn(raw,'expected')&&raw.expected!==null&&(!previous||raw.expected!==JSON.stringify(order(previous))))return json({error:'Заказ изменился. Обнови список и открой заново.'},409);
     if(Object.hasOwn(raw,'expected')&&raw.expected===null&&previous)return json({error:'Такой заказ уже существует. Обнови список.'},409);
     // An older installed client does not know these fields; never erase them implicitly.
-    if(previous)for(const key of ['phone','address','expenses','items'])if(!Object.hasOwn(raw,key)&&Object.hasOwn(previous,key))raw[key]=previous[key];
-    let v;try{delete raw.paymentEvents;delete raw.printShares;if(previous?.printShares)raw.printShares=previous.printShares;v=order(raw);v=withPayment(previous,v,{date:raw.paymentDate});}catch(e){return json({error:e.message},400);}
+    if(previous)for(const key of ['phone','address','expenses','items','stage','source'])if(!Object.hasOwn(raw,key)&&Object.hasOwn(previous,key))raw[key]=previous[key];
+    let v;try{delete raw.paymentEvents;delete raw.printShares;if(previous?.printShares)raw.printShares=previous.printShares;v=order(raw);v=order(withPayment(previous,v,{date:raw.paymentDate}));}catch(e){return json({error:e.message},400);}
     let saved;
     if(row)saved=await env.DB.prepare('UPDATE orders SET due=?,payload=? WHERE owner=? AND id=? AND payload=? RETURNING payload').bind(v.due,JSON.stringify(v),owner,id,row.payload).first();
     else saved=await env.DB.prepare('INSERT OR IGNORE INTO orders (owner,id,due,payload) VALUES (?,?,?,?) RETURNING payload').bind(owner,id,v.due,JSON.stringify(v)).first();
@@ -129,4 +131,4 @@ export function createHandler(verify=tgUser){
   return json({error:'Операция недоступна.'},405);
  }};
 }
-export default createHandler();
+export default {...createHandler(),async scheduled(controller,env){await runDailyReports(controller,env)}};

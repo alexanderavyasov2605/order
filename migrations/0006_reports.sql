@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS takto_report_settings (
+ owner TEXT PRIMARY KEY, enabled INTEGER NOT NULL, hour INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS takto_report_runs (
+ owner TEXT NOT NULL,day TEXT NOT NULL,status TEXT NOT NULL,at TEXT NOT NULL,PRIMARY KEY(owner,day)
+);

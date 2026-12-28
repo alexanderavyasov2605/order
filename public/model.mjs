@@ -1,3 +1,4 @@
+import {normalizeStage,moveStage,stageLabel} from './conveyor-model.mjs';
 import {printSharesOf,allocatedEstimate} from './print-model.mjs';
 import {paymentEventsOf} from './cash-model.mjs';
 export const statuses={new:'Принят',progress:'В работе',ready:'Готов',done:'Выдан',canceled:'Отменён'};
@@ -67,6 +68,8 @@ export function order(x){
  if(items)result.items=items;
  if(Object.hasOwn(x,'paymentEvents'))result.paymentEvents=paymentEventsOf(x.paymentEvents,x.paid);
  if(Object.hasOwn(x,'printShares'))result.printShares=printSharesOf(x.printShares);
+ const stage=normalizeStage(x.status,x.stage);if(stage)result.stage=stage;
+ if(Object.hasOwn(x,'source')){const v=clean('source',100);if(v)result.source=v;}
  return result;
 }
 export function summarize(list,month){return list.reduce((s,o)=>{
@@ -74,11 +77,12 @@ export function summarize(list,month){return list.reduce((s,o)=>{
  return {amount:s.amount+o.amount,paid:s.paid+o.paid,due:s.due+o.amount-o.paid};
 },{amount:0,paid:0,due:0});}
 export const byDue=(a,b)=>a.due.localeCompare(b.due)||a.title.localeCompare(b.title,'ru');
-export function csv(list){const cell=v=>{let s=String(v??'');if(/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};return '\uFEFF'+[['Номер','Заказ','Клиент','Телефон','Адрес','Дата заказа','Срок','Сумма (UZS)','Оплачено (UZS)','Остаток (UZS)','Смета (UZS)','Прибыль по смете (UZS)','Позиции','Расходники','Статус','Заметка'],...list.map(o=>[orderNumber(o.id),o.title,o.client,o.phone??'',o.address??'',o.ordered,o.due,o.amount,o.paid,o.amount-o.paid,estimateCost(o)??'',estimateProfit(o)??'',itemsOf(o).map(r=>r.name+' × '+r.qty+' × '+r.unitPrice+' = '+itemTotal(r)).join(' | '),(o.expenses??[]).map(r=>r.name+' × '+r.qty+' '+r.unit+' × '+r.unitPrice+' = '+lineCost(r)).join(' | '),statuses[o.status],o.note])].map(r=>r.map(cell).join(';')).join('\r\n');}
+export function csv(list){const cell=v=>{let s=String(v??'');if(/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};return '\uFEFF'+[['Номер','Заказ','Клиент','Телефон','Адрес','Дата заказа','Срок','Сумма (UZS)','Оплачено (UZS)','Остаток (UZS)','Смета (UZS)','Прибыль по смете (UZS)','Позиции','Расходники','Статус','Этап производства','Источник','Заметка'],...list.map(o=>[orderNumber(o.id),o.title,o.client,o.phone??'',o.address??'',o.ordered,o.due,o.amount,o.paid,o.amount-o.paid,estimateCost(o)??'',estimateProfit(o)??'',itemsOf(o).map(r=>r.name+' × '+r.qty+' × '+r.unitPrice+' = '+itemTotal(r)).join(' | '),(o.expenses??[]).map(r=>r.name+' × '+r.qty+' '+r.unit+' × '+r.unitPrice+' = '+lineCost(r)).join(' | '),statuses[o.status],o.stage?stageLabel(o.stage):'',o.source??'',o.note])].map(r=>r.map(cell).join(';')).join('\r\n');}
 
 export const forward=Object.freeze({new:'progress',progress:'ready',ready:'done'});
 export function quickChange(o,p){
  if(!p||typeof p!=='object')throw Error('Некорректная операция.');
+ if(p.type==='stage')return order(moveStage(o,p.stage));
  if(p.type==='advance'&&forward[o.status])return order({...o,status:forward[o.status]});
  if(p.type==='pay'&&o.status!=='canceled'&&Number.isSafeInteger(p.received)&&p.received>0&&p.received<=o.amount-o.paid)return order({...o,paid:o.paid+p.received});
  throw Error('Заказ изменился или сумма больше остатка. Проверь карточку.');

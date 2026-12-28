@@ -1,13 +1,18 @@
+import {initConveyor} from './conveyor.mjs?v=10';
+import {stageLabel} from './conveyor-model.mjs?v=10';
+import {initProcurement} from './procurement.mjs?v=10';
+import {initInsights} from './insights.mjs?v=10';
+import {initReport} from './report-ui.mjs?v=10';
 import {initTech} from './tech-ui.mjs?v=9';
 import {initPrintBatch} from './print-batch.mjs?v=8';
-import {allocatedEstimate,printCost,isSharedExpense} from './print-model.mjs?v=8';
+import {allocatedEstimate,printCost,isSharedExpense} from './print-model.mjs?v=10';
 import {initRecipes} from './recipes.mjs?v=9';
 import {parseQuickOrder} from './quick-order.mjs?v=8';
 import {initCash} from './cash.mjs?v=8';
-import {withPayment,undatedPaid} from './cash-model.mjs?v=8';
+import {withPayment,undatedPaid} from './cash-model.mjs?v=10';
 import {initStock} from './stock.mjs?v=8';
 import {catalogPresets,presetChoices,presetTarget} from './presets.mjs?v=6';
-import {statuses,today,offset,active,byDue,order,summarize,csv,forward,quickChange,gridFor,readBackup,orderNumber,legacyOrderNumber,orderCode,orderItems,itemTotal,itemsAmount,orderTitle,itemsOf,expenseRows,lineCost,estimateCost,estimateProfit,estimateSummary,isArchived,archiveBatch,archiveIds,groupArchives} from './model.mjs?v=8';
+import {statuses,today,offset,active,byDue,order,summarize,csv,forward,quickChange,gridFor,readBackup,orderNumber,legacyOrderNumber,orderCode,orderItems,itemTotal,itemsAmount,orderTitle,itemsOf,expenseRows,lineCost,estimateCost,estimateProfit,estimateSummary,isArchived,archiveBatch,archiveIds,groupArchives} from './model.mjs?v=10';
 import {drawReceipt} from './receipt.mjs?v=5';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], E=(tag,t,cls)=>{let e=document.createElement(tag);if(t!==null)e.textContent=t;if(cls)e.className=cls;return e;};
 const preview=document.body.dataset.mode==='preview', key='takto-orders-preview-v1';
@@ -17,7 +22,7 @@ const date=s=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZ
 const list=async(method='GET',data,id)=>{
  if(preview){const map=new Map(JSON.parse(localStorage.getItem(key)||'[]').map(x=>[x.id,x]));const visible=()=>[...map.values()].filter(x=>!isArchived(x));
  if(id==='archive'){if(method==='GET')return {batches:groupArchives([...map.values()])};if(method==='POST'){const ids=archiveIds(data.ids),batch=archiveBatch();let archived=0;for(const key of ids){const o=map.get(key);if(o&&!isArchived(o)){map.set(key,{...o,_archive:batch});archived++;}}localStorage.setItem(key,JSON.stringify([...map.values()]));return {batch,archived,orders:visible()};}if(method==='PUT'){let restored=0;for(const [key,o]of map)if(o._archive===data.batch){const {_archive,...plain}=o;map.set(key,plain);restored++}localStorage.setItem(key,JSON.stringify([...map.values()]));return {restored,orders:visible()};}}
- if(method==='GET')return visible();if(method==='DELETE'){const prev=map.get(id);if(prev?.paymentEvents?.length||prev?.printShares?.length)throw Error('Заказ связан с кассой или складом. Используй архив.');if(!isArchived(prev))map.delete(id);}else if(method==='PATCH'){const prev=map.get(id);if(!prev||isArchived(prev)||data.expected!==JSON.stringify(prev))throw Error('Заказ изменился. Обнови страницу.');data=data.type==='allocate'?withPayment(prev,prev,{date:data.date,allocate:data.received}):withPayment(prev,quickChange(prev,data),{date:data.type==='pay'?data.date:''});map.set(id,data);}else if(method==='POST'){for(const x of readBackup(data))if(!map.has(x.id))map.set(x.id,x);data=visible();}else{const previous=map.get(id);if(isArchived(previous))throw Error('Заказ в архиве.');if(Object.hasOwn(data,'expected')&&(data.expected===null?!!previous:!previous||JSON.stringify(order(previous))!==data.expected))throw Error('Заказ изменился. Обнови страницу.');if(previous?.printShares)data.printShares=previous.printShares;data=withPayment(previous,order(data),{date:data.paymentDate});map.set(data.id,data);}localStorage.setItem(key,JSON.stringify([...map.values()]));return data;}
+ if(method==='GET')return visible();if(method==='DELETE'){const prev=map.get(id);if(prev?.paymentEvents?.length||prev?.printShares?.length)throw Error('Заказ связан с кассой или складом. Используй архив.');if(!isArchived(prev))map.delete(id);}else if(method==='PATCH'){const prev=map.get(id);if(!prev||isArchived(prev)||data.expected!==JSON.stringify(order(prev)))throw Error('Заказ изменился. Обнови страницу.');data=order(data.type==='allocate'?withPayment(prev,prev,{date:data.date,allocate:data.received}):withPayment(prev,quickChange(prev,data),{date:data.type==='pay'?data.date:''}));map.set(id,data);}else if(method==='POST'){for(const x of readBackup(data))if(!map.has(x.id))map.set(x.id,x);data=visible();}else{const previous=map.get(id);if(isArchived(previous))throw Error('Заказ в архиве.');if(Object.hasOwn(data,'expected')&&(data.expected===null?!!previous:!previous||JSON.stringify(order(previous))!==data.expected))throw Error('Заказ изменился. Обнови страницу.');if(previous?.printShares)data.printShares=previous.printShares;if(previous?.stage&&!Object.hasOwn(data,'stage'))data.stage=previous.stage;if(previous?.source&&!Object.hasOwn(data,'source'))data.source=previous.source;data=order(withPayment(previous,order(data),{date:data.paymentDate}));map.set(data.id,data);}localStorage.setItem(key,JSON.stringify([...map.values()]));return data;}
  let r;try{r=await fetch('/api/orders'+(id?'/'+id:''),{method,headers:{Authorization:'tma '+(tg?.initData||''),'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store'});}catch{throw Error('Нет связи. Попробуй ещё раз.');}
  let j;try{j=await r.json();}catch{throw Error('Не удалось получить ответ сервера.');}
  if(!r.ok)throw Error(j.error||'Не удалось сохранить заказ.');return id==='archive'?j:j.orders??j.order;
@@ -33,7 +38,7 @@ function replace(saved){records=records.filter(x=>x.id!==saved.id).concat(saved)
 async function quick(o,p){
  if(quickBusy)throw Error('Сохраняю другое изменение.');
  quickBusy=true;
- try{const saved=await list('PATCH',{...p,expected:JSON.stringify(o)},o.id);replace(saved);haptic('success');return saved;}
+ try{const saved=await list('PATCH',{...p,expected:JSON.stringify(order(o))},o.id);replace(saved);haptic('success');return saved;}
  finally{quickBusy=false;}
 }
 function savedStatus(status){return status==='ready'?'Заказ выдан!':'Статус обновлён'}
@@ -43,7 +48,7 @@ function fill(selector,arr,empty){const node=$(selector);if(!arr.length){node.re
   const late=active(o)&&o.due<clock;
   const until=o.due===clock?'Сегодня':o.due===offset(clock,1)?'Завтра':date(o.due);
   const leftSub=orderNumber(o.id)+' · '+(o.client?o.client+' · ':'')+date(o.ordered)+' · Срок '+until;
-  left.append(E('strong',o.title),E('small',leftSub));if(estimateCost(o)!==null&&selector==='#order-list')left.append(E('small',(o.printShares?.length&&!o.expenses?.length?'Только печать ':'Смета ')+money(estimateCost(o))+' · остаток до других затрат '+money(estimateProfit(o))));right.append(E('small',money(selector==='#outstanding'?o.amount-o.paid:o.amount)),E('span',late?'Просрочен':statuses[o.status],'pill'+(late?' over':'')));
+  left.append(E('strong',o.title),E('small',leftSub));if(estimateCost(o)!==null&&selector==='#order-list')left.append(E('small',(o.printShares?.length&&!o.expenses?.length?'Только печать ':'Смета ')+money(estimateCost(o))+' · остаток до других затрат '+money(estimateProfit(o))));right.append(E('small',money(selector==='#outstanding'?o.amount-o.paid:o.amount)),E('span',late?'Просрочен':o.stage?stageLabel(o.stage):statuses[o.status],'pill'+(late?' over':'')));
   b.type='button';b.append(left,right);b.addEventListener('click',()=>open(o));const wrap=E('div',null,'row-wrap'), controls=E('div',null,'quick');wrap.append(b);
   if(forward[o.status]&&selector!=='#outstanding'){const title={new:'В работу',progress:'Готово',ready:'Выдан'}[o.status];controls.append(action(title,async ev=>{const button=ev.currentTarget;button.disabled=true;try{const saved=await quick(o,{type:'advance'});toast(savedStatus(o.status));if(saved.status==='ready')recipes.production(saved);}catch(err){toast(err.message);}finally{button.disabled=false;}},'status-go'));}
   if(o.status!=='canceled'&&o.paid<o.amount)controls.append(action('+ Оплата',()=>openPay(o)));
@@ -67,6 +72,7 @@ function render(){
  const bar=E('div',null,'bar'), i=E('i',null), pct=sums.amount?Math.round(100*sums.paid/sums.amount):0; i.style.width=pct+'%';bar.setAttribute('aria-label','Оплачено '+pct+'%');bar.append(i);$('#bar').replaceChildren(bar,E('span','Оплачено '+pct+'%','muted'));
  cash.render();
  fill('#outstanding',records.filter(o=>o.status!=='canceled'&&o.paid<o.amount&&(!month||o.ordered.startsWith(month+'-'))).sort(byDue),'Неоплаченных заказов нет.');
+ conveyor.render();insights.render();procurement.render();
 }
 $('#daily-orders').onclick=()=>showOrders('all');
 function renderCal(opened){
@@ -210,7 +216,8 @@ $('#receipt-print').onclick=()=>{
 window.addEventListener('afterprint',()=>document.body.classList.remove('print-receipt'));
 function open(o,due=clock,copy=false){
  form.reset();$('#recipe-estimate-msg').textContent='';$('#quick-paste').hidden=!!o;$('#quick-paste').open=false;$('#quick-paste-text').value='';$('#quick-paste-result').replaceChildren();form.elements.paymentDate.value=form.elements.paymentDate.max=today();editId=copy?null:o?.id??null;draftId=editId??crypto.randomUUID();editExpected=editId?JSON.stringify(order(o)):null;
- const v=copy?{...o,ordered:clock,due:clock,paid:0,status:'new'}:o??{title:'',client:'',phone:'',address:'',note:'',ordered:clock,due,amount:'',paid:0,status:'new'};
+ const v=copy?{...o,ordered:clock,due:clock,paid:0,status:'new',source:''}:o??{title:'',client:'',phone:'',address:'',note:'',ordered:clock,due,amount:'',paid:0,status:'new'};
+ if(v.source&&!Array.from(form.elements.source.options).some(x=>x.value===v.source)){const op=E('option',v.source);op.value=v.source;form.elements.source.append(op)}
  for(const k of Object.keys(v)){if(form.elements.namedItem(k))form.elements[k].value=v[k];}
  const shareBox=$('#print-order-shares');shareBox.replaceChildren();shareBox.hidden=!editId||!o?.printShares?.length;if(!shareBox.hidden){shareBox.append(E('strong','Фактическая печать · '+money(printCost(o))),...o.printShares.map(p=>E('small',p.name+' · '+p.qty+' '+p.unit+' · '+money(p.cost))));}$('#expense-rows').replaceChildren();$('#item-rows').replaceChildren();for(const r of v.expenses??[])addExpense(r);if(o){for(const r of itemsOf(o))addItem(r)}else addItem();updateItems();
  $('#preset-panel').open=!editId;$('#preset-search').value='';renderPresets();markQuickChoices();
@@ -222,22 +229,27 @@ $('#close').onclick=()=>d.close();$('#duplicate').onclick=()=>{const o=records.f
 form.onsubmit=async e=>{e.preventDefault();if(busy)return;$('#form-error').textContent='';busyState(true);
  try{const fields=Object.fromEntries(new FormData(form));const items=orderItems(readItems());const v=order({...fields,id:draftId,title:orderTitle(items),amount:itemsAmount(items),paid:Number(fields.paid),expenses:expenseRows(readExpenses()),items});
  if(editId){const prev=records.find(x=>x.id===editId);if(prev&&v.paid<prev.paid&&!confirm('Уменьшить записанную оплату? Это корректировка, а не новый расход.'))return;}
- const saved=await list('PUT',{...v,paymentDate:fields.paymentDate,expected:editExpected},v.id);records=records.filter(x=>x.id!==saved.id).concat(saved);d.close();render();toast('Заказ сохранён',true);if(e.submitter?.id==='save-receipt')showReceipt(saved);else if(saved.status==='ready'&&(!editId||JSON.parse(editExpected).status!=='ready'))recipes.production(saved);}
+ const prev=records.find(x=>x.id===editId);const saved=await list('PUT',{...v,source:fields.source||'',...(prev?.stage&&v.status==='progress'?{stage:prev.stage}:{}),paymentDate:fields.paymentDate,expected:editExpected},v.id);records=records.filter(x=>x.id!==saved.id).concat(saved);d.close();render();toast('Заказ сохранён',true);if(e.submitter?.id==='save-receipt')showReceipt(saved);else if(saved.status==='ready'&&(!editId||JSON.parse(editExpected).status!=='ready'))recipes.production(saved);}
  catch(e){$('#form-error').textContent=e.message;}finally{busyState(false);}
 };
 $('#remove').onclick=async()=>{if(!editId||busy||!confirm('Удалить этот заказ? Отменить удаление нельзя.'))return;busyState(true);
  try{await list('DELETE',null,editId);records=records.filter(x=>x.id!==editId);d.close();render();toast('Заказ удалён');}
  catch(e){$('#form-error').textContent=e.message;}finally{busyState(false);}
 };
-const stock=initStock({preview,tg,toast,money,addExpense,download,onUpdate:()=>{if(previousTab==='stock')recipes.load()}});
-const recipes=initRecipes({preview,tg,catalog:catalogPresets,getOrders:()=>records,readItems,replaceExpenses:rows=>{if($$('.expense-row').length&&!confirm('Заменить текущую смету расчётом по рецептурам?'))return false;$('#expense-rows').replaceChildren();rows.forEach(addExpense);updateEstimate();return true;},money,toast,reloadStock:()=>stock.load()});
+const stock=initStock({preview,tg,toast,money,addExpense,download,onUpdate:()=>{if(previousTab==='stock'){recipes.load();procurement.load()}}});
+const recipes=initRecipes({preview,tg,catalog:catalogPresets,getOrders:()=>records,readItems,replaceExpenses:rows=>{if($$('.expense-row').length&&!confirm('Заменить текущую смету расчётом по рецептурам?'))return false;$('#expense-rows').replaceChildren();rows.forEach(addExpense);updateEstimate();return true;},money,toast,reloadStock:()=>{stock.load();procurement.load()},onUpdate:()=>{if(previousTab==='stock')procurement.load()}});
 initTech({money,download,toast,openRecipe:card=>recipes.openTech(card)});
-const printBatch=initPrintBatch({preview,tg,getOrders:()=>records,money,toast,reloadOrders:async()=>{records=await list();render()},reloadStock:()=>{stock.load();recipes.load()},applyPreview:batch=>{const map=new Map(JSON.parse(localStorage.getItem(key)||'[]').map(o=>[o.id,o]));for(const p of batch.shares){const o=map.get(p.orderId);map.set(o.id,order({...o,printShares:[...(o.printShares??[]),{batchId:batch.id,materialId:batch.materialId,name:batch.name,unit:batch.unit,qty:p.qty,cost:p.cost,at:batch.at}]}));}localStorage.setItem(key,JSON.stringify([...map.values()]));}});
+const report=initReport({preview,tg,getOrders:()=>records,toast});
+const conveyor=initConveyor({getOrders:()=>records,onMove:async(o,target)=>{const saved=await quick(o,{type:'stage',stage:target});if(saved.status==='ready'&&o.status!=='ready')recipes.production(saved);return saved;},openOrder:o=>open(o),orderNumber,today,toast});
+const procurement=initProcurement({preview,tg,getOrders:()=>records,money,toast});
+const insights=initInsights({root:$('#insights'),getOrders:()=>records,money,onOrder:o=>open(o),onRepeat:o=>open(o,today(),true)});
+const printBatch=initPrintBatch({preview,tg,getOrders:()=>records,money,toast,reloadOrders:async()=>{records=await list();render()},reloadStock:()=>{stock.load();recipes.load();procurement.load()},applyPreview:batch=>{const map=new Map(JSON.parse(localStorage.getItem(key)||'[]').map(o=>[o.id,o]));for(const p of batch.shares){const o=map.get(p.orderId);map.set(o.id,order({...o,printShares:[...(o.printShares??[]),{batchId:batch.id,materialId:batch.materialId,name:batch.name,unit:batch.unit,qty:p.qty,cost:p.cost,at:batch.at}]}));}localStorage.setItem(key,JSON.stringify([...map.values()]));}});
 const cash=initCash({preview,tg,getOrders:()=>records,money,orderNumber,onAllocate:o=>openPay(o,'allocate'),onOrder:id=>{const o=records.find(o=>o.id===id);if(o)open(o)},toast,download});
 $('#archive-one').onclick=async()=>{if(!editId||busy||!confirm('Убрать заказ в архив? Оплаты и затраты останутся в сохранённой записи.'))return;busyState(true);try{const r=await list('POST',{ids:[editId]},'archive');records=r.orders;d.close();render();toast('Заказ в архиве',true)}catch(e){$('#form-error').textContent=e.message}finally{busyState(false)}};
 let previousTab=null;const tabScroll=new Map();
-function tab(which){if(!['home','orders','calendar','stock','money'].includes(which))which='home';if(which==='money'){loadArchives();cash.load();}if(which==='stock'){stock.load();recipes.load();printBatch.load();}if(previousTab&&previousTab!==which)tabScroll.set(previousTab,window.scrollY);$$('[data-tab]').forEach(b=>b.dataset.tab===which?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));$$('.page').forEach(p=>p.hidden=p.id!==which);if(previousTab!==which){previousTab=which;window.scrollTo(0,tabScroll.get(which)||0);const page=document.getElementById(which);page.classList.remove('page-in');void page.offsetWidth;page.classList.add('page-in')}}
-$$('[data-tab]').forEach(b=>b.onclick=()=>{haptic();const hash='#'+b.dataset.tab;if(location.hash!==hash)location.hash=hash;else tab(b.dataset.tab);});window.addEventListener('hashchange',()=>tab(location.hash.slice(1)));
+function tab(which){if(!['home','orders','calendar','stock','money','conveyor','insights'].includes(which))which='home';if(which==='money'){loadArchives();cash.load();}if(which==='stock'){stock.load();recipes.load();printBatch.load();procurement.load();}if(which==='conveyor')conveyor.render();if(which==='insights')insights.render();if(previousTab&&previousTab!==which)tabScroll.set(previousTab,window.scrollY);$$('[data-tab]').forEach(b=>b.dataset.tab===which?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(['calendar','insights'].includes(which))$('#nav-more').setAttribute('aria-current','page');else $('#nav-more').removeAttribute('aria-current');$$('.page').forEach(p=>p.hidden=p.id!==which);if(previousTab!==which){previousTab=which;window.scrollTo(0,tabScroll.get(which)||0);const page=document.getElementById(which);page.classList.remove('page-in');void page.offsetWidth;page.classList.add('page-in')}}
+const navMore=$('#nav-more-dialog');$('#nav-more').onclick=()=>{haptic();navMore.showModal()};$('#nav-more-close').onclick=()=>navMore.close();$('#nav-report').onclick=()=>{navMore.close();report.open()};$('#procurement-jump').onclick=()=>$('#procurement').scrollIntoView({behavior:'smooth',block:'start'});
+ $$('[data-tab]').forEach(b=>b.onclick=()=>{if(navMore.open)navMore.close();haptic();const hash='#'+b.dataset.tab;if(location.hash!==hash)location.hash=hash;else tab(b.dataset.tab);});window.addEventListener('hashchange',()=>tab(location.hash.slice(1)));
 for(const s of ['#filter','#search','#month'])$(s).addEventListener('input',render);
 function download(content,type,name){const blob=new Blob([content],{type}),u=URL.createObjectURL(blob),a=E('a',null);a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500);}
 $('#export').onclick=()=>{download(csv([...records].sort(byDue)),'text/csv;charset=utf-8','TAKTO-orders.csv');toast('CSV со всеми заказами скачан');};

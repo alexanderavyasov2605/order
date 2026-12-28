@@ -1,0 +1,21 @@
+import {dailyReport} from './report-model.mjs?v=10';
+export function initReport({preview,tg,getOrders,toast}){
+ const $=s=>document.querySelector(s),d=$('#report-dialog'),msg=$('#report-message'),form=$('#report-form');let loading=false,busy=false,configured=false,settings={enabled:false,hour:21};
+ for(let hour=0;hour<24;hour++){const o=document.createElement('option');o.value=String(hour);o.textContent=String(hour).padStart(2,'0')+':00';form.elements.hour.append(o)}
+ async function api(method='GET',body){
+  if(preview){if(method==='GET')return {settings,configured:false,report:dailyReport(getOrders(),[],[]),last:null};throw Error('Отправка в Telegram доступна только в настоящем кабинете.')}
+  const r=await fetch('/api/report',{method,headers:{Authorization:'tma '+(tg?.initData||''),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error||'Не удалось открыть отчёт.');return j;
+ }
+ function apply(s){settings=s;form.elements.enabled.checked=s.enabled;form.elements.hour.value=String(s.hour);$('#report-enabled-label').textContent=s.enabled?'Включён · '+String(s.hour).padStart(2,'0')+':00':'Выключен';}
+ function controls(){form.elements.enabled.disabled=busy||loading||!configured;form.elements.hour.disabled=busy||loading;$('#report-save').disabled=busy||loading||!configured;$('#report-test').disabled=busy||loading||!configured;$('#report-close').disabled=busy;}
+ async function load(){
+  if(loading||busy)return;loading=true;controls();msg.textContent='Загружаю отчёт…';
+  try{const j=await api();configured=j.configured;apply(j.settings);$('#report-preview').textContent=j.report.text;$('#report-config').hidden=configured;msg.textContent=configured?'': 'Подключение бота пока не настроено.';
+   $('#report-last').textContent=j.last?'Последняя попытка: '+j.last.day+' · '+({sent:'доставлено',sending:'в процессе',failed:'ошибка Telegram',uncertain:'проверь чат',skipped:'отключено'}[j.last.status]??j.last.status):'Отправок по расписанию пока нет.';
+  }catch(e){msg.textContent=e.message}finally{loading=false;controls()}
+ }
+ const open=()=>{if(!d.open)d.showModal();load()};$('#report-open').onclick=open;$('#report-close').onclick=()=>{if(!busy)d.close()};d.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+ $('#report-refresh').onclick=load;form.onsubmit=async e=>{e.preventDefault();if(busy||!configured)return;busy=true;controls();msg.textContent='';try{const j=await api('PUT',{enabled:form.elements.enabled.checked,hour:Number(form.elements.hour.value)});apply(j.settings);msg.textContent='✓ Настройки сохранены.';toast('Настройки отчёта сохранены',true)}catch(e){msg.textContent=e.message}finally{busy=false;controls()}};
+ $('#report-test').onclick=async()=>{if(busy||!configured)return;busy=true;controls();msg.textContent='Отправляю в личный чат с ботом…';try{await api('POST',{test:true});msg.textContent='✓ Отчёт отправлен. Проверь чат бота.';toast('Отчёт отправлен',true)}catch(e){msg.textContent=e.message}finally{busy=false;controls()}};
+ return {open,load};
+}
