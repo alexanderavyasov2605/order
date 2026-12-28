@@ -215,3 +215,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
  #connection-dialog[open]{height:min(600px,calc(var(--visible-height) - var(--tg-top-reserve) - 8px))}
  .toast{z-index:12}
 }
+
+/* Compact thermal packing label, separate from the customer receipt. */
+.label-action{background:#e0e8c7!important}
+.label-preview{background:#e8dfce;border-radius:16px;min-height:165px;margin-top:14px;padding:18px;display:flex;align-items:center;justify-content:center}
+.label-preview canvas{display:block;width:min(100%,300px);height:auto;background:#fff;box-shadow:0 2px 12px #292d1920;border:1px solid #ddd}
+.label-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.label-actions button{min-height:48px;white-space:normal;padding:8px 6px}
+#label-share:not([hidden]){grid-column:1/-1}
+@media (max-width:350px){.label-actions{grid-template-columns:repeat(2,minmax(0,1fr))}#label-copy{grid-column:1/-1}}
