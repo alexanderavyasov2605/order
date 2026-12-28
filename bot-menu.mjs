@@ -27,6 +27,7 @@ export function currentOrders(orders,now=new Date()){
 const labels={k4:'Kinder маленький (4 порции)',k8:'Kinder большой (8 порций)',cola:'Coca-Cola',alenka:'Алёнка',barni:'Барни',juice:'Сок',mojito:'Мохито',choco:'Другой шоколад',other:'Другие сладости'};
 function classify(name){
  const n=norm(name);
+ if(n.startsWith('уточнить товар:'))return null;
  // Do not assume a printed label alone also includes a food product.
  if(/^(?:наклейк|этикетк|оберт|обложк|стикер|макет)/.test(n)||/только (?:этикетк|наклейк|оберт)/.test(n))return {};
  // Known catalog gift-set recipes (exact title or canonical description).
