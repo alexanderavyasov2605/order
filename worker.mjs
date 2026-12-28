@@ -1,3 +1,4 @@
+import {telegramWebhook,maintainBotMenu} from './bot-menu.mjs';
 import {reportRoute,runDailyReports} from './report-worker.mjs';
 import {printRoute} from './print-worker.mjs';
 import {recipeRoute} from './recipe-worker.mjs';
@@ -30,6 +31,7 @@ const json=(obj,status=200)=>Response.json(obj,{status,headers:{'Cache-Control':
 export function createHandler(verify=tgUser){
  const dispatch=async(req,env,bridgeInit=null)=>{
   const u=new URL(req.url);
+  if(u.pathname==='/api/telegram-webhook')return bridgeInit===null?telegramWebhook(req,env,json):json({error:'Недоступно.'},404);
   if(u.pathname==='/api/bridge'){
    if(req.method!=='POST')return json({error:'Операция недоступна.'},405);
    if(req.headers.get('Origin')&&req.headers.get('Origin')!==u.origin)return json({error:'Запрос отклонён.'},403);
@@ -149,4 +151,4 @@ export function createHandler(verify=tgUser){
  };
  return {fetch(req,env){return dispatch(req,env)}};
 }
-export default {...createHandler(),async scheduled(controller,env){await runDailyReports(controller,env)}};
+export default {...createHandler(),async scheduled(controller,env){await Promise.allSettled([runDailyReports(controller,env),maintainBotMenu(env)])}};

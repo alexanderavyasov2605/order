@@ -12,7 +12,7 @@ export function initReport({preview,tg,getOrders,toast}){
   if(!r.ok)throw Error(j.error||'Не удалось открыть отчёт.');return j;
  }
  function apply(s){settings=s;form.elements.enabled.checked=s.enabled;form.elements.hour.value=String(s.hour);$('#report-enabled-label').textContent=s.enabled?'Включён · '+String(s.hour).padStart(2,'0')+':00':'Выключен';}
- function controls(){form.elements.enabled.disabled=busy||loading||!configured;form.elements.hour.disabled=busy||loading;$('#report-save').disabled=busy||loading||!configured;$('#report-test').disabled=busy||loading||!configured;$('#report-close').disabled=busy;}
+ function controls(){form.elements.enabled.disabled=busy||loading||!configured;form.elements.hour.disabled=busy||loading;$('#report-save').disabled=busy||loading||!configured;$('#report-test').disabled=busy||loading||!configured;$('#bot-menu-setup').disabled=busy||loading||!configured;$('#report-close').disabled=busy;}
  async function load(){
   if(loading||busy)return;loading=true;controls();msg.textContent='Загружаю отчёт…';
   try{const j=await api();configured=j.configured;apply(j.settings);$('#report-preview').textContent=j.report.text;$('#report-config').hidden=configured;msg.textContent=configured?'': 'Подключение бота пока не настроено.';
@@ -22,5 +22,6 @@ export function initReport({preview,tg,getOrders,toast}){
  const open=()=>{if(!d.open)d.showModal();load()};$('#report-open').onclick=open;$('#report-close').onclick=()=>{if(!busy)d.close()};d.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
  $('#report-refresh').onclick=load;form.onsubmit=async e=>{e.preventDefault();if(busy||!configured)return;busy=true;controls();msg.textContent='';try{const j=await api('PUT',{enabled:form.elements.enabled.checked,hour:Number(form.elements.hour.value)});apply(j.settings);msg.textContent='✓ Настройки сохранены.';toast('Настройки отчёта сохранены',true)}catch(e){msg.textContent=e.message}finally{busy=false;controls()}};
  $('#report-test').onclick=async()=>{if(busy||!configured)return;busy=true;controls();msg.textContent='Отправляю в личный чат с ботом…';try{await api('POST',{test:true});msg.textContent='✓ Отчёт отправлен. Проверь чат бота.';toast('Отчёт отправлен',true)}catch(e){msg.textContent=e.message}finally{busy=false;controls()}};
+ $('#bot-menu-setup').onclick=async()=>{if(busy||!configured)return;busy=true;controls();msg.textContent='Подключаю меню рабочего бота…';try{await api('POST',{action:'setup-menu'});msg.textContent='✓ Меню отправлено в личный чат бота. Проверь кнопки.';toast('Меню бота подключено',true)}catch(e){msg.textContent=e.message}finally{busy=false;controls()}};
  return {open,load};
 }

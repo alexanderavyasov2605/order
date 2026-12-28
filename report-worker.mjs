@@ -1,3 +1,4 @@
+import {activateMenu} from './bot-menu.mjs';
 import {dailyReport,reportHour,reportSettings} from './public/report-model.mjs';
 import {today} from './public/model.mjs';
 const schemas=[
@@ -39,6 +40,8 @@ export async function reportRoute(req,env,owner,json,send=fetch,now=new Date()){
   if(req.method==='GET')return json({settings:settings(row),configured,report:await build(db,owner,now),last:await lastRun(db,owner)});
   if(req.method==='POST'){
    if(!configured)return json({error:'Добавь секрет TAKTO_BOT_TOKEN в Cloudflare.'},409);
+   const body=await req.json().catch(()=>null);
+   if(body?.action==='setup-menu'){const r=await activateMenu(env,owner,send);return r.ok?json({menu:true}):json({error:r.error},409);}
    // POST explicitly requested from the authenticated private Mini App.
    const r=await sendReport(env,owner,await build(db,owner,now),send);return r.status==='sent'?json({sent:true}):json({error:r.error},r.status==='uncertain'?503:409);
   }

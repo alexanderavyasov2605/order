@@ -3,7 +3,7 @@ import {initConveyor} from './conveyor.mjs?v=10';
 import {stageLabel} from './conveyor-model.mjs?v=10';
 import {initProcurement} from './procurement.mjs?v=12';
 import {initInsights} from './insights.mjs?v=10';
-import {initReport} from './report-ui.mjs?v=12';
+import {initReport} from './report-ui.mjs?v=17';
 import {initTech} from './tech-ui.mjs?v=9';
 import {initPrintBatch} from './print-batch.mjs?v=12';
 import {allocatedEstimate,printCost,isSharedExpense} from './print-model.mjs?v=10';
@@ -343,7 +343,7 @@ const dialogObserver=new MutationObserver(changes=>{
 });
 for(const modal of $$('dialog'))dialogObserver.observe(modal,{attributes:true,attributeFilter:['open']});
 function updateConnectionLabel(){if(!preview&&tg?.initData){const m=connectionMode(tg);$('#mode-label').textContent=m==='xhr'?'Связь · резерв':m==='compatible'?'Связь · ПК':'Облако';}}
-$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value=connectionMode(tg);$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · версия кабинета 16';$('#connection-status').textContent='';$('#connection-details').hidden=true;connectionDialog.showModal()};
+$('#mode-label').onclick=()=>{if(!tg?.initData||preview)return;$('#connection-mode').value=connectionMode(tg);$('#connection-platform').textContent='Telegram: '+String(tg.platform??'неизвестно')+' · версия кабинета 17';$('#connection-status').textContent='';$('#connection-details').hidden=true;connectionDialog.showModal()};
 $('#connection-close').onclick=()=>connectionDialog.close();
 $('#connection-mode').onchange=()=>{configureTransport($('#connection-mode').value);updateConnectionLabel();$('#connection-status').textContent='Проверь связь перед следующим изменением.'};
 $('#connection-test').onclick=async()=>{
