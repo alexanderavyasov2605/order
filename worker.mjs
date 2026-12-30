@@ -4,6 +4,7 @@ import {printRoute} from './print-worker.mjs';
 import {recipeRoute} from './recipe-worker.mjs';
 import {cashRoute} from './cash-worker.mjs';
 import {withPayment,undatedPaid} from './public/cash-model.mjs';
+import {suppliersRoute} from './suppliers-worker.mjs';
 import {stockRoute} from './stock-worker.mjs';
 import {order,idPattern,quickChange,readBackup,isArchived,archiveBatch,archivePattern,archiveIds,groupArchives} from './public/model.mjs';
 const keyHex='e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d';
@@ -41,7 +42,7 @@ export function createHandler(verify=tgUser){
     payload=JSON.parse(raw);if(!payload||typeof payload.initData!=='string'||payload.initData.length>12288||typeof payload.path!=='string'||!['GET','PUT','POST','PATCH','DELETE'].includes(payload.method))throw Error();
    }catch{return json({error:'Некорректный запрос.'},400)}
    // Only our internal API paths, never arbitrary URLs, user-supplied host, or another bridge.
-   const match=payload.path.match(/^\/api\/(orders|stock|cash|recipes|production|print-batch|report|daily-summary)(?:\/([a-f0-9-]{36}|archive))?$/);
+   const match=payload.path.match(/^\/api\/(orders|stock|cash|recipes|production|print-batch|report|daily-summary|suppliers)(?:\/([a-f0-9-]{36}|archive))?$/);
    if(!match||(match[2]&&match[2]!=='archive'&&!idPattern.test(match[2]))||(match[2]==='archive'&&match[1]!=='orders'))return json({error:'Не найдено.'},404);
    try{
     const h=new Headers({'Content-Type':'application/json'});const origin=req.headers.get('Origin');if(origin)h.set('Origin',origin);
@@ -55,13 +56,14 @@ export function createHandler(verify=tgUser){
    h.set('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'");
    return new Response(a.body,{status:a.status,headers:h});
   }
-  const path=u.pathname.split('/');if(!['orders','stock','cash','recipes','production','print-batch','report','daily-summary'].includes(path[2])||path.length>4||(path.length===4&&!(path[2]==='orders'&&path[3]==='archive')&&!idPattern.test(path[3])))return json({error:'Не найдено.'},404);
+  const path=u.pathname.split('/');if(!['orders','stock','cash','recipes','production','print-batch','report','daily-summary','suppliers'].includes(path[2])||path.length>4||(path.length===4&&!(path[2]==='orders'&&path[3]==='archive')&&!idPattern.test(path[3])))return json({error:'Не найдено.'},404);
   const a=req.headers.get('Authorization')??'', owner=await verify(bridgeInit!==null?bridgeInit:(a.startsWith('tma ')?a.slice(4):''),env.TAKTO_BOT_ID);
   if(!owner)return json({error:'Сессия Telegram недействительна. Закрой и заново открой кабинет кнопкой бота.'},401);
   const allow=(env.TAKTO_ALLOWED_IDS??'').split(',').map(x=>x.trim()).filter(x=>numeric.test(x));
   if(!allow.includes(owner))return json({error:'Нет доступа. Твой Telegram ID: '+owner+'. Добавь его в TAKTO_ALLOWED_IDS.'},403);
   const id=path[3];
   if(['report','daily-summary'].includes(path[2]))return id?json({error:'Не найдено.'},404):reportRoute(req,env,owner,json);
+  if(path[2]==='suppliers')return suppliersRoute(req,env,owner,id,json);
   if(path[2]==='stock')return stockRoute(req,env,owner,id,json);
   if(path[2]==='cash')return cashRoute(req,env,owner,id,json);
   if(path[2]==='print-batch')return printRoute(req,env,owner,id,json);

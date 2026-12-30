@@ -318,3 +318,18 @@ button:disabled{opacity:.5;cursor:not-allowed}
 #receipt-payment-copy{font-size:.83rem}
 .receipt-actions:has(#receipt-payment-copy:not([hidden])):has(#receipt-share[hidden]) #receipt-label{grid-column:auto}
 .receipt-actions:has(#receipt-payment-copy:not([hidden])):has(#receipt-share:not([hidden])) #receipt-label{grid-column:1/-1}
+
+/* Supplier directory: mobile-friendly cards, no page-wide horizontal overflow. */
+.supplier-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.65rem 0}
+.supplier-link{display:inline-flex;text-decoration:none;align-items:center;justify-content:center;overflow-wrap:anywhere;max-width:100%}
+.supplier-card{margin:0 0 12px;min-width:0}
+.supplier-card h2,.supplier-card p{overflow-wrap:anywhere}
+.supplier-note{padding:10px 12px;border-radius:12px;background:rgba(87,135,42,.10);white-space:pre-wrap}
+.supplier-prices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:9px;margin:12px 0 0}
+.supplier-material{padding:12px;border:1px solid rgba(48,56,0,.16);border-radius:14px;min-width:0}
+.supplier-material h3{font-size:14px;line-height:1.25;margin:0 0 8px;overflow-wrap:anywhere}
+.supplier-material dl{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:4px 10px;font-size:13px;margin:0}
+.supplier-material dt{opacity:.75;overflow-wrap:anywhere}.supplier-material dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.supplier-photo{margin:12px 0;border:1px solid rgba(48,56,0,.15);border-radius:14px;padding:12px}
+.supplier-photo summary{cursor:pointer;font-weight:700}.supplier-photo img{width:min(100%,520px);height:auto;display:block;margin:12px auto 0;border-radius:8px}
+#supplier-dialog textarea{white-space:pre-wrap;overflow-wrap:anywhere}#supplier-dialog .dock-content{min-width:0}

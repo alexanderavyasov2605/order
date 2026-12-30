@@ -1,0 +1,30 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';
+import {supplier,readSupplierBackup,pricesText,parsePrices} from '../public/suppliers-model.mjs';
+import {createHandler} from '../worker.mjs';
+const id='f514b1a6-14d7-4b00-b77a-111111111111',row={material:'Тестовая плёнка',tier:'1–9 м',price:12345,currency:'UZS',unit:'м'},row2={...row,tier:'3+ рулона',price:9.5,currency:'USD',unit:'рулон'};
+const sample={id,name:'Test Supplier',category:'Тест',phone:'+998 90 000 00 00',telegram:'dummy_test',address:'Тест',date:'2026-12-30',note:'Без НДС',prices:[row,row2],photo:'data:image/jpeg;base64,YWJj'};
+const backup={app:'takto-suppliers',version:1,items:[sample]};
+test('supplier prices preserve currency and tier, validate data, text roundtrip',()=>{
+ assert.deepEqual(parsePrices(pricesText(sample.prices)),sample.prices);assert.deepEqual(readSupplierBackup(backup),[sample]);
+ for(const bad of [{...sample,photo:'data:image/svg+xml;base64,YWJj'},{...sample,telegram:'https://evil.test'},{...sample,prices:[{...row,price:-1}]},{...sample,prices:[row,row]},{...sample,date:'2026-02-31'}])assert.throws(()=>supplier(bad));
+ assert.throws(()=>parsePrices('incomplete;foo'));assert.throws(()=>readSupplierBackup({...backup,items:[sample,sample]}));
+});
+test('supplier API uses existing Telegram access, owner isolation, safe import and optimistic edit',async()=>{
+ const db=new DatabaseSync(':memory:');
+ const DB={prepare(sql){const q=db.prepare(sql);return {run(){return q.run()},bind(...p){return {all(){return {results:q.all(...p)}},run(){return q.run(...p)},first(){return q.get(...p)}}}}}};
+ const env={DB,TAKTO_ALLOWED_IDS:'101,202'},a=createHandler(async s=>s||null);
+ const req=(method,path,user,body,origin='https://example.test')=>a.fetch(new Request('https://example.test/api/'+path,{method,headers:{Authorization:user?'tma '+user:'','Content-Type':'application/json',Origin:origin},body:body?JSON.stringify(body):undefined}),env);
+ const bridge=(method,path,user,body)=>a.fetch(new Request('https://example.test/api/bridge',{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8',Origin:'https://example.test'},body:JSON.stringify({path,method,initData:user,body})}),env);
+ assert.equal((await req('GET','suppliers','')).status,401);assert.equal((await req('GET','suppliers','303')).status,403);
+ assert.equal((await req('POST','suppliers','101',backup,'https://evil.test')).status,403);
+ assert.deepEqual((await(await req('GET','suppliers','101')).json()).items,[]);
+ const imported=await(await bridge('POST','/api/suppliers','101',backup)).json();assert.equal(imported.added,1);assert.deepEqual(imported.items,[{...sample,revision:1}]);
+ assert.deepEqual((await(await req('GET','suppliers','202')).json()).items,[]);
+ assert.equal((await req('PUT','suppliers/'+id,'202',{...sample,expected:1})).status,409);
+ const edit=await(await req('PUT','suppliers/'+id,'101',{...sample,name:'Changed',expected:1})).json();assert.equal(edit.item.revision,2);
+ assert.equal((await req('PUT','suppliers/'+id,'101',{...sample,expected:1})).status,409);
+ const duplicate=await(await req('POST','suppliers','101',backup)).json();assert.equal(duplicate.added,0);assert.equal(duplicate.items[0].name,'Changed');
+ assert.deepEqual((await(await bridge('GET','/api/suppliers','101')).json()).items,[edit.item]);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name='orders' OR name='takto_stock'").get().n,0);
+ db.close();
+});

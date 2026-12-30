@@ -14,6 +14,7 @@ import {initRecipes} from './recipes.mjs?v=12';
 import {parseQuickOrder} from './quick-order.mjs?v=21';
 import {initCash} from './cash.mjs?v=12';
 import {withPayment,undatedPaid} from './cash-model.mjs?v=10';
+import {initSuppliers} from './suppliers.mjs?v=24';
 import {initStock} from './stock.mjs?v=12';
 import {catalogPresets,presetChoices,presetTarget} from './presets.mjs?v=6';
 import {statuses,today,offset,active,byDue,order,summarize,csv,forward,quickChange,gridFor,readBackup,orderNumber,legacyOrderNumber,orderCode,orderItems,itemTotal,itemsAmount,orderTitle,itemsOf,expenseRows,lineCost,estimateCost,estimateProfit,estimateSummary,isArchived,archiveBatch,archiveIds,groupArchives} from './model.mjs?v=10';
@@ -264,6 +265,7 @@ $('#remove').onclick=async()=>{if(!editId||busy||!confirm('Удалить это
  try{await list('DELETE',null,editId);records=records.filter(x=>x.id!==editId);d.close();render();toast('Заказ удалён');}
  catch(e){$('#form-error').textContent=e.message;}finally{busyState(false);}
 };
+const suppliers=initSuppliers({preview,tg,toast,download});
 const stock=initStock({preview,tg,toast,money,addExpense,download,onUpdate:()=>{if(previousTab==='stock'){recipes.load();procurement.load()}}});
 const recipes=initRecipes({preview,tg,catalog:catalogPresets,getOrders:()=>records,readItems,replaceExpenses:rows=>{if($$('.expense-row').length&&!confirm('Заменить текущую смету расчётом по рецептурам?'))return false;$('#expense-rows').replaceChildren();rows.forEach(addExpense);updateEstimate();return true;},money,toast,reloadStock:()=>{stock.load();procurement.load()},onUpdate:()=>{if(previousTab==='stock')procurement.load()}});
 initTech({money,download,toast,openRecipe:card=>recipes.openTech(card)});
@@ -279,12 +281,12 @@ $('#archive-one').onclick=async()=>{if(!editId||busy||!confirm('Убрать з�
 let previousTab=null;const tabScroll=new Map();
 const mobileLayout=()=>window.matchMedia('(max-width:620px)').matches;
 function tab(which){
- if(!['home','orders','calendar','stock','money','conveyor','insights','references'].includes(which))which='home';
+ if(!['home','orders','calendar','stock','money','conveyor','insights','references','suppliers'].includes(which))which='home';
  const changed=previousTab!==which;
  if(changed&&previousTab){const prior=document.getElementById(previousTab);tabScroll.set(previousTab,mobileLayout()?prior.scrollTop:window.scrollY);}
- if(which==='money'){loadArchives();cash.load();}if(which==='stock'){stock.load();recipes.load();printBatch.load();procurement.load();}if(which==='conveyor')conveyor.render();if(which==='insights')insights.render();
+ if(which==='suppliers')suppliers.load();if(which==='money'){loadArchives();cash.load();}if(which==='stock'){stock.load();recipes.load();printBatch.load();procurement.load();}if(which==='conveyor')conveyor.render();if(which==='insights')insights.render();
  $$('[data-tab]').forEach(b=>b.dataset.tab===which?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
- if(['calendar','insights','references'].includes(which))$('#nav-more').setAttribute('aria-current','page');else $('#nav-more').removeAttribute('aria-current');
+ if(['calendar','insights','references','suppliers'].includes(which))$('#nav-more').setAttribute('aria-current','page');else $('#nav-more').removeAttribute('aria-current');
  $$('.page').forEach(p=>p.hidden=p.id!==which);
  if(changed){previousTab=which;const y=tabScroll.get(which)||0;if(mobileLayout())document.getElementById(which).scrollTop=y;else window.scrollTo(0,y);}
 }
